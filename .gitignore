@@ -1,0 +1,15 @@
+# build output
+dist/
+
+# dependencies (none are needed, but keep them out if added)
+node_modules/
+
+# local-only files that may hold secrets
+*.local.*
+.env*
+
+# editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

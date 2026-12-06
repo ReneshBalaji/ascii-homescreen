@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Ascii Homescreen",
+  "short_name": "Homescreen",
+  "version": "1.0.0",
+  "description": "A calm new tab: animated pixel or ASCII background, search with suggestions, chat with your own AI key, quick links and a speed test.",
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "permissions": ["storage", "bookmarks"],
+  "host_permissions": [
+    "https://suggestqueries.google.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.groq.com/*",
+    "https://openrouter.ai/*",
+    "https://api.x.ai/*",
+    "https://api.perplexity.ai/*",
+    "https://api.deepseek.com/*",
+    "https://api.mistral.ai/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

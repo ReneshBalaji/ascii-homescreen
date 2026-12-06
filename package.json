@@ -1,0 +1,11 @@
+{
+  "name": "ascii-homescreen",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A browser new tab page with an animated pixel or ASCII background, search, AI chat, quick links and a speed test.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "license": "MIT"
+}
