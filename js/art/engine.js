@@ -1,10 +1,12 @@
 // Animated background. A theme draws a scene in screen pixels; a style turns that scene into
 // the final look (pixel boxes or ASCII characters). Any theme works with any style.
 //
-// The scene is drawn into a small canvas with one pixel per grid cell. The same canvas,
+// The scene is drawn into a small canvas with one pixel per grid cell. The style reads it back
+// and fills per-cell buffers, which the renderer draws on the GPU. The same small canvas,
 // stretched and blurred by CSS, also forms the soft glow behind the art.
 
 import { TAU, rand, pick } from './util.js';
+import { createRenderer, CellBuffers } from './renderer.js';
 import { butterfly } from './themes/butterfly.js';
 import { koi } from './themes/koi.js';
 import { pixel } from './styles/pixel.js';
@@ -13,21 +15,24 @@ import { ascii } from './styles/ascii.js';
 export const THEMES = { butterfly, koi };
 export const STYLES = { pixel, ascii };
 
-const STILL_FRAMES = 90; // frames simulated before drawing a still image (animation off)
+const STILL_FRAMES = 90;       // frames simulated before drawing a still image (animation off)
+const REDUCED_FPS = 15;
+const SLOW_FRAME_MS = 12;      // above this average cost per frame, drop to 30 fps
+const FAST_FRAME_MS = 6;       // below it, go back to every display frame
 
 export class ArtEngine {
-  // art: the canvas the style draws on. glow / soft: blurred copies of the scene (CSS does the blur).
+  // art: the canvas the art is drawn on. glow / soft: blurred copies of the scene (CSS does the blur).
   constructor({ art, glow, soft }) {
-    this.art = art;
-    this.artCtx = art.getContext('2d');
+    this.renderer = createRenderer(art);
+    this.art = this.renderer.canvas;
+    this.measureCtx = document.createElement('canvas').getContext('2d');
     this.scene = document.createElement('canvas');
     this.sceneCtx = this.scene.getContext('2d', { willReadFrequently: true });
-    this.colorCanvas = document.createElement('canvas');
     this.layers = [glow, soft].filter(Boolean).map((canvas) => ({ canvas, ctx: canvas.getContext('2d') }));
 
     this.theme = butterfly;
     this.style = pixel;
-    this.detail = 'high';
+    this.detail = 65;
     this.motion = 'on';
     this.mouse = { x: 0, y: 0, active: false };
     this.running = false;
@@ -51,15 +56,17 @@ export class ArtEngine {
   configure(options) {
     const theme = THEMES[options.theme] || this.theme;
     const style = STYLES[options.style] || this.style;
-    const detail = options.detail || this.detail;
+    const detail = options.detail ?? this.detail;
     const needsResize = style !== this.style || detail !== this.detail || !this.cols;
+    // a new style or detail level redraws the same scene; only a new theme starts over
+    const keepScene = theme === this.theme && Boolean(this.state);
 
     this.theme = theme;
     this.style = style;
     this.detail = detail;
     this.motion = options.motion || this.motion;
 
-    if (needsResize) this.resize();
+    if (needsResize) this.resize({ keepScene });
     else this.reset();
   }
 
@@ -67,12 +74,13 @@ export class ArtEngine {
     return this.motion === 'on' && this.reduceMotion ? 'reduced' : this.motion;
   }
 
-  resize() {
+  resize({ keepScene = false } = {}) {
     const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, 3));
+    keepScene &&= this.W === innerWidth && this.H === innerHeight;
     this.W = innerWidth;
     this.H = innerHeight;
 
-    const grid = this.style.grid(this.detail, this.artCtx);
+    const grid = this.style.grid(this.detail, this.measureCtx);
     Object.assign(this, grid);
     this.cols = Math.ceil(this.W / this.cellWidth);
     this.rows = Math.ceil(this.H / this.cellHeight);
@@ -81,7 +89,7 @@ export class ArtEngine {
 
     this.art.width = Math.round(cssWidth * dpr);
     this.art.height = Math.round(cssHeight * dpr);
-    for (const canvas of [this.scene, this.colorCanvas, ...this.layers.map((l) => l.canvas)]) {
+    for (const canvas of [this.scene, ...this.layers.map((l) => l.canvas)]) {
       canvas.width = this.cols;
       canvas.height = this.rows;
     }
@@ -90,11 +98,18 @@ export class ArtEngine {
       canvas.style.height = `${cssHeight}px`;
     }
 
+    this.cells = new CellBuffers(this.cols, this.rows);
+    this.renderer.configure({ ...grid, cols: this.cols, rows: this.rows, dpr }, this.style.look(grid));
     document.documentElement.style.setProperty('--cell', `${this.cellWidth}px`);
     document.body.dataset.style = this.style.id;
-
     this.style.setup(this);
-    this.reset();
+
+    if (keepScene) {
+      this.dust = this.createDust();
+      if (this.effectiveMotion === 'off') this.render();
+    } else {
+      this.reset();
+    }
   }
 
   reset() {
@@ -105,7 +120,7 @@ export class ArtEngine {
     if (this.effectiveMotion === 'off') {
       this.stop();
       for (let i = 0; i < STILL_FRAMES; i++) this.step(1 / 30);
-      this.style.render(this);
+      this.render();
     } else {
       this.start();
     }
@@ -129,21 +144,30 @@ export class ArtEngine {
     }));
   }
 
+  // Draws on every display frame. If frames take too long on this machine it settles at
+  // 30 fps instead, which looks steadier than a frame rate that keeps dipping.
   start() {
     if (this.running || this.effectiveMotion === 'off' || document.hidden) return;
     this.running = true;
     this.lastFrame = performance.now();
+    this.frameCost = 0;
+    this.slow = false;
 
     const frame = (now) => {
       if (!this.running) return;
-      const fps = this.effectiveMotion === 'reduced' ? 15 : this.style.fps;
-      if (now - this.lastFrame >= 1000 / fps - 1) {
-        const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
-        this.lastFrame = now;
-        this.step(dt);
-        this.style.render(this);
-      }
       requestAnimationFrame(frame);
+
+      const fps = this.effectiveMotion === 'reduced' ? REDUCED_FPS : this.slow ? 30 : 0;
+      const elapsed = now - this.lastFrame;
+      if (fps && elapsed < 1000 / fps - 2) return;
+      this.lastFrame = now;
+
+      const started = performance.now();
+      this.step(Math.min(0.05, elapsed / 1000));
+      this.render();
+      this.frameCost = this.frameCost * 0.9 + (performance.now() - started) * 0.1;
+      if (this.frameCost > SLOW_FRAME_MS) this.slow = true;
+      else if (this.frameCost < FAST_FRAME_MS) this.slow = false;
     };
     requestAnimationFrame(frame);
   }
@@ -156,6 +180,13 @@ export class ArtEngine {
     this.dt = dt;
     this.time += dt;
     this.theme.update(this.state, dt, this);
+  }
+
+  render() {
+    const src = this.drawScene({ dust: this.style.sceneDust, dim: this.style.sceneDim });
+    this.cells.clear();
+    this.style.encode(this, src, this.cells);
+    this.renderer.draw(this.cells);
   }
 
   // Draws the theme into the one-pixel-per-cell scene canvas and returns its pixels.
@@ -198,14 +229,5 @@ export class ArtEngine {
       layer.ctx.drawImage(this.scene, 0, 0);
     }
     return ctx.getImageData(0, 0, cols, rows).data;
-  }
-
-  clearArt() {
-    const ctx = this.artCtx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, this.art.width, this.art.height);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 }

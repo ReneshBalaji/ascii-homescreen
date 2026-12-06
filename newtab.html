@@ -113,12 +113,9 @@
         <div class="choices" id="s-theme" role="radiogroup" aria-label="Background theme"></div>
         <p class="label">Style</p>
         <div class="choices" id="s-style" role="radiogroup" aria-label="Background style"></div>
-        <label>Detail
-          <select id="s-detail">
-            <option value="ultra">ultra (sharpest, heavier)</option>
-            <option value="high">high</option>
-            <option value="normal">normal (lightest)</option>
-          </select>
+        <label class="slider">Detail
+          <input type="range" id="s-detail" min="0" max="100" step="1">
+          <span class="slider-ends"><span>bigger</span><span>finer</span></span>
         </label>
         <label>Animation
           <select id="s-animation">

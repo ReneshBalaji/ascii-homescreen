@@ -31,6 +31,13 @@ test('settings from the Gemini-only version are carried over', async () => {
   assert.equal(settings.gemini, undefined);
 });
 
+test('the old three detail levels become slider positions', async () => {
+  for (const [level, value] of [['normal', 30], ['high', 65], ['ultra', 90], [undefined, DEFAULTS.detail], [42, 42]]) {
+    memory.set('settings', JSON.stringify({ detail: level }));
+    assert.equal((await loadSettings()).detail, value);
+  }
+});
+
 test('well-known sites get a keyword and a search URL', () => {
   assert.deepEqual(makeLink('YouTube', 'https://www.youtube.com/'), {
     name: 'YouTube',

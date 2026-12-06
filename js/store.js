@@ -8,7 +8,7 @@ export const DEFAULTS = {
   mode: 'google',            // google | ai
   theme: 'butterfly',        // see THEMES in art/engine.js
   style: 'pixel',            // pixel | ascii
-  detail: 'high',            // ultra | high | normal
+  detail: 65,                // 0 (big cells) to 100 (finest)
   animation: 'on',           // on | reduced | off
   livePing: true,            // speed test: keep pinging while the panel is open
   speedOnStartup: false,     // speed test: run once when the browser starts
@@ -47,6 +47,8 @@ export async function loadSettings() {
     links: Array.isArray(stored.links) ? stored.links : null,
   };
   if (settings.mode === 'gemini') settings.mode = 'ai';
+  // detail used to be a choice of three levels
+  if (typeof settings.detail !== 'number') settings.detail = { normal: 30, high: 65, ultra: 90 }[settings.detail] ?? DEFAULTS.detail;
   if (!['google', 'ai'].includes(settings.mode)) settings.mode = DEFAULTS.mode;
   return settings;
 }

@@ -86,7 +86,7 @@ function animateLayout(change) {
   change();
   const offset = before - form.getBoundingClientRect().top;
   if (Math.abs(offset) > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    form.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    form.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
 }
 

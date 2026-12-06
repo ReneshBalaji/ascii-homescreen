@@ -10,6 +10,12 @@ const SAVE_DELAY = 500;
 
 const onOff = (value) => (value ? 'on' : 'off');
 
+// colours a range input's track up to the thumb
+function paintSlider(el) {
+  if (el.type !== 'range') return;
+  el.style.setProperty('--fill', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
+}
+
 export class SettingsPanel {
   constructor({ settings, onChange, onClearChat, canAddLink, getMostVisited, toast }) {
     this.settings = settings;
@@ -48,11 +54,23 @@ export class SettingsPanel {
   }
 
   open() {
+    this.drawer.classList.remove('leaving');
     this.drawer.hidden = false;
   }
 
+  // slides out first, then hides
   close() {
-    this.drawer.hidden = true;
+    if (!this.isOpen || this.drawer.classList.contains('leaving')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.drawer.hidden = true;
+      return;
+    }
+    this.drawer.classList.add('leaving');
+    this.drawer.addEventListener('animationend', () => {
+      if (!this.drawer.classList.contains('leaving')) return; // reopened meanwhile
+      this.drawer.classList.remove('leaving');
+      this.drawer.hidden = true;
+    }, { once: true });
   }
 
   // Calls onChange right away (live preview) and again, debounced, to save.
@@ -88,7 +106,7 @@ export class SettingsPanel {
     const s = this.settings;
     const fields = [
       ['s-name', 'input', () => s.name, (v) => (s.name = v)],
-      ['s-detail', 'change', () => s.detail, (v) => (s.detail = v)],
+      ['s-detail', 'input', () => s.detail, (v) => (s.detail = Number(v))],
       ['s-animation', 'change', () => s.animation, (v) => (s.animation = v)],
       ['s-livePing', 'change', () => onOff(s.livePing), (v) => (s.livePing = v === 'on')],
       ['s-speedOnStartup', 'change', () => onOff(s.speedOnStartup), (v) => (s.speedOnStartup = v === 'on')],
@@ -100,8 +118,10 @@ export class SettingsPanel {
     for (const [id, event, get, set] of fields) {
       const el = $(id);
       el.value = get();
+      paintSlider(el);
       el.addEventListener(event, () => {
         set(el.value);
+        paintSlider(el);
         this.changed();
       });
     }

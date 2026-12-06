@@ -87,10 +87,11 @@ export class Chat {
     this.messages.push({ role: 'user', content: text });
     const answer = { role: 'assistant', content: '', model: settings.ai.model };
     this.messages.push(answer);
-    this.renderAll();
-    this.show();
-
     const index = this.messages.length - 1;
+    this.log.insertAdjacentHTML('beforeend', this.messageHtml(index - 1, true) + this.messageHtml(index, true));
+    this.show();
+    this.stickToBottom(true);
+
     const body = this.log.querySelector(`[data-index="${index}"] .body`);
 
     // leave out failed turns (the error and the question before it) so roles keep alternating
@@ -111,20 +112,20 @@ export class Chat {
       else clearInterval(waiting);
     }, 1000);
 
-    let frame = 0;
-    const paint = () => {
-      frame = 0;
-      body.innerHTML = `${renderMarkdown(answer.content)}<span class="cursor"></span>`;
+    const typing = new Typewriter((text) => {
+      body.innerHTML = `${renderMarkdown(text)}<span class="cursor"></span>`;
       this.stickToBottom();
-    };
+    });
 
     try {
       for await (const chunk of streamChat(settings, history, controller.signal, (model) => (answer.model = model))) {
         answer.content += chunk;
-        if (!frame) frame = requestAnimationFrame(paint);
+        typing.update(answer.content);
       }
+      await typing.finish();
       if (!answer.content) answer.content = '_(empty reply)_';
     } catch (error) {
+      typing.cancel();
       if (error.name === 'AbortError') {
         answer.content += answer.content ? '\n\n_(stopped)_' : '_(stopped)_';
       } else {
@@ -133,7 +134,6 @@ export class Chat {
         answer.settingsLink = Boolean(error.settings);
       }
     } finally {
-      cancelAnimationFrame(frame);
       clearInterval(waiting);
       if (this.controller === controller) {
         this.controller = null;
@@ -156,19 +156,21 @@ export class Chat {
     else this.renderAll();
   }
 
-  messageHtml(index) {
+  // `enter` animates a message that has just been added
+  messageHtml(index, enter = false) {
     const m = this.messages[index];
-    if (m.role === 'user') return `<div class="msg-user" data-index="${index}">${escapeHtml(m.content)}</div>`;
+    const cls = (name) => `${name}${enter ? ' enter' : ''}`;
+    if (m.role === 'user') return `<div class="${cls('msg-user')}" data-index="${index}">${escapeHtml(m.content)}</div>`;
 
     const name = providerLabel(this.getSettings()).toLowerCase();
     const header = `✦ ${escapeHtml(name)}${m.model ? ` <span class="model">${escapeHtml(m.model)}</span>` : ''}`;
     if (m.error) {
       const link = m.settingsLink ? ' <a data-open-settings>open settings</a>' : '';
-      return `<div class="msg-ai" data-index="${index}"><div class="who">${header}</div>` +
+      return `<div class="${cls('msg-ai')}" data-index="${index}"><div class="who">${header}</div>` +
         `<div class="msg-error">${escapeHtml(m.content)}${link}</div></div>`;
     }
     const copyButton = m.content ? `<button type="button" class="text-btn" data-copy-answer="${index}">copy</button>` : '';
-    return `<div class="msg-ai" data-index="${index}"><div class="who">${header}${copyButton}</div>` +
+    return `<div class="${cls('msg-ai')}" data-index="${index}"><div class="who">${header}${copyButton}</div>` +
       `<div class="body">${renderMarkdown(m.content)}</div></div>`;
   }
 
@@ -176,6 +178,65 @@ export class Chat {
   stickToBottom(force = false) {
     const log = this.log;
     if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 160) log.scrollTop = log.scrollHeight;
+  }
+}
+
+// Shows streamed text at a steady typing pace. Providers send text in bursts (sometimes a
+// whole paragraph at once); this spreads each burst out so the answer flows in evenly. The
+// pace follows how fast text is arriving and speeds up when it falls behind.
+const MIN_PACE = 90;      // characters per second
+const CATCH_UP = 1.2;     // seconds to work through a backlog while text is still arriving
+const FINISH = 0.4;       // seconds to show what's left once the answer is complete
+
+class Typewriter {
+  constructor(paint) {
+    this.paint = paint;
+    this.text = '';
+    this.shown = 0;
+    this.frame = 0;
+    this.complete = false;
+  }
+
+  update(text) {
+    if (!this.text) this.startedAt = performance.now();
+    this.text = text;
+    if (!this.frame) {
+      this.lastTick = performance.now();
+      this.frame = requestAnimationFrame((now) => this.tick(now));
+    }
+  }
+
+  tick(now) {
+    this.frame = 0;
+    const dt = Math.min(0.1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+
+    const backlog = this.text.length - this.shown;
+    if (backlog > 0) {
+      const elapsed = (now - this.startedAt) / 1000;
+      const arriving = elapsed > 0.3 ? this.text.length / elapsed : 0;
+      const pace = Math.max(MIN_PACE, arriving, backlog / (this.complete ? FINISH : CATCH_UP));
+      this.shown = Math.min(this.text.length, this.shown + Math.max(1, pace * dt));
+      this.paint(this.text.slice(0, Math.floor(this.shown)));
+    }
+
+    if (this.shown < this.text.length) this.frame = requestAnimationFrame((t) => this.tick(t));
+    else if (this.complete) this.done?.();
+  }
+
+  // resolves once everything received has been shown
+  finish() {
+    this.complete = true;
+    if (this.shown >= this.text.length) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.done = resolve;
+      if (!this.frame) this.update(this.text);
+    });
+  }
+
+  cancel() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
   }
 }
 

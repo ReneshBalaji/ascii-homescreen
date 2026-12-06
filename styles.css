@@ -29,6 +29,7 @@
   --sans: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);  /* fast start, long soft landing */
 }
 
 body[data-theme="butterfly"] {
@@ -181,10 +182,6 @@ kbd {
   transform: translateZ(0);
 }
 
-#art {
-  filter: brightness(1.2) contrast(1.05);
-}
-
 .gridlines {
   position: fixed;
   inset: 0;
@@ -202,10 +199,6 @@ body[data-style="pixel"] .gridlines {
 
 body[data-style="pixel"] #soft {
   display: none;
-}
-
-body[data-style="pixel"] #art {
-  filter: none;
 }
 
 body[data-style="pixel"] #glow {
@@ -311,7 +304,7 @@ body[data-style="pixel"] #glow {
   font: 12px var(--mono);
   text-transform: none;
   white-space: nowrap;
-  transition: max-width 0.55s var(--ease), margin-left 0.55s var(--ease), opacity 0.3s ease;
+  transition: max-width 0.42s var(--ease-out), margin-left 0.42s var(--ease-out), opacity 0.25s ease;
 }
 
 .sb-info::before {
@@ -373,7 +366,7 @@ body[data-style="pixel"] #glow {
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 24px 70px -30px rgba(0, 0, 0, 0.8);
-  animation: speed-in 0.32s var(--ease) both;
+  animation: speed-in 0.3s var(--ease-out) both;
 }
 
 .speed[hidden] {
@@ -663,7 +656,7 @@ body.speed-open .hero {
   letter-spacing: -0.02em;
   text-shadow: 0 0 30px rgba(0, 0, 0, 0.6), 0 0 70px var(--accent-soft);
   text-wrap: balance;
-  animation: caption-in 0.7s ease both;
+  animation: caption-in 0.6s var(--ease-out) both;
 }
 
 @keyframes caption-in {
@@ -833,6 +826,17 @@ body.speed-open .hero {
   display: none;
 }
 
+.suggest:not([hidden]) {
+  animation: fade-down 0.18s var(--ease-out);
+}
+
+@keyframes fade-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 .sg {
   display: flex;
   align-items: center;
@@ -907,7 +911,7 @@ body.speed-open .hero {
   border-radius: 20px;
   background: var(--glass-frosted);
   transform-origin: bottom center;
-  animation: chat-up 0.46s var(--ease) both;
+  animation: chat-up 0.38s var(--ease-out) both;
 }
 
 .chat[hidden] {
@@ -917,7 +921,7 @@ body.speed-open .hero {
 @keyframes chat-up {
   from {
     opacity: 0;
-    transform: translateY(28px) scaleY(0.94);
+    transform: translateY(18px) scale(0.985);
   }
 }
 
@@ -1003,6 +1007,23 @@ body.chatting .search {
 
 .msg-ai {
   align-self: stretch;
+}
+
+/* newly added messages rise into place */
+.msg-user.enter,
+.msg-ai.enter {
+  animation: msg-in 0.32s var(--ease-out) both;
+}
+
+.msg-ai.enter {
+  animation-delay: 0.06s;
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 .msg-ai .who {
@@ -1190,7 +1211,7 @@ body.chatting .search {
   -webkit-backdrop-filter: blur(30px) saturate(150%);
   backdrop-filter: blur(30px) saturate(150%);
   box-shadow: -30px 0 80px rgba(0, 0, 0, 0.55);
-  animation: drawer-in 0.22s ease;
+  animation: drawer-in 0.3s var(--ease-out);
 }
 
 .drawer[hidden] {
@@ -1200,7 +1221,18 @@ body.chatting .search {
 @keyframes drawer-in {
   from {
     opacity: 0;
-    transform: translateX(30px);
+    transform: translateX(24px);
+  }
+}
+
+.drawer.leaving {
+  animation: drawer-out 0.16s ease-in forwards;
+}
+
+@keyframes drawer-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
   }
 }
 
@@ -1267,6 +1299,47 @@ body.chatting .search {
 
 .drawer select option {
   background: #15141c;
+}
+
+.drawer input[type="range"] {
+  --fill: 50%;
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin: 6px 0 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.drawer input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
+}
+
+.drawer input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08);
+  transition: transform 0.12s var(--ease);
+  appearance: none;
+}
+
+.drawer input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.slider-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.7;
 }
 
 .drawer textarea {
@@ -1404,7 +1477,7 @@ body.chatting .search {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 10px);
-  transition: opacity 0.2s, transform 0.2s;
+  transition: opacity 0.2s ease, transform 0.3s var(--ease-out);
 }
 
 .toast.show {
