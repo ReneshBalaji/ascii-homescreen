@@ -2,7 +2,7 @@
 
 A calm new tab page for Microsoft Edge (and other Chromium browsers) with an animated background drawn in pixel boxes or ASCII characters, a search box that can also chat with an AI, your favourite links and a built-in speed test.
 
-![Butterfly theme in pixel style](store/screenshot-1.png)
+![Koi theme in ASCII style](docs/preview.webp)
 
 ## Features
 
