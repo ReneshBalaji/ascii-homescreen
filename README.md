@@ -9,7 +9,7 @@ A calm new tab page for Microsoft Edge (and other Chromium browsers) with an ani
 - **Animated background.** Pick a theme (butterfly, koi pond) and a style (pixel boxes or ASCII characters); any theme works with either style. Butterflies and koi move away from your cursor.
 - **One box for search and AI.** Google search with live suggestions, or switch to AI mode with <kbd>Tab</kbd> and ask questions. The conversation opens upward like a chat app and stays until you close the tab.
 - **Bring your own AI key.** Paste a key from Gemini, OpenAI, Claude, Groq, OpenRouter, Grok, Perplexity, DeepSeek or Mistral. The provider is detected from the key and the interface uses its name. Gemini and Groq offer free keys.
-- **Quick links.** On first run they're filled from the first five sites on your favorites bar. Add your own until the top bar is full, with optional keywords (`yt` + <kbd>Enter</kbd>) and search shortcuts (`yt lofi`).
+- **Quick links.** On first run they're your five most visited sites, the same ones the browser's own new tab shows; **use my most visited** in settings refreshes them later. Add your own until the top bar is full, with optional keywords (`yt` + <kbd>Enter</kbd>) and search shortcuts (`yt lofi`).
 - **Speed test.** Download, upload, ping, jitter and lag under load, measured with Cloudflare's speed test servers, plus a gaming rating and a ping graph. It can also run once each time the browser starts.
 - **A greeting that fits the time of day**, glass styling throughout and a settings panel that hides in the bottom-right corner.
 

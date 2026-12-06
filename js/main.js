@@ -1,7 +1,7 @@
 import { ArtEngine, THEMES, STYLES } from './art/engine.js';
 import { loadSettings, saveSettings, firstTimeThisSession } from './store.js';
 import { pickCaption, periodOf, withName } from './captions.js';
-import { linksFromFavorites, renderLinks, topBarHasRoom } from './links.js';
+import { linksFromMostVisited, renderLinks, topBarHasRoom } from './links.js';
 import { parse, GOOGLE_SEARCH } from './search.js';
 import { Chat } from './chat-ui.js';
 import { providerLabel } from './ai.js';
@@ -24,7 +24,7 @@ let settings = await loadSettings();
 if (!THEMES[settings.theme]) settings.theme = 'butterfly';
 if (!STYLES[settings.style]) settings.style = 'pixel';
 if (!settings.links) {
-  settings.links = await linksFromFavorites();
+  settings.links = await linksFromMostVisited();
   saveSettings(settings);
 }
 
@@ -206,6 +206,7 @@ const settingsPanel = new SettingsPanel({
   settings,
   toast,
   canAddLink: () => topBarHasRoom(document.querySelector('.topbar')),
+  getMostVisited: linksFromMostVisited,
   onClearChat: () => chat.clear(),
   onChange: (next, persist) => {
     settings = next;

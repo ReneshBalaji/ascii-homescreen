@@ -11,10 +11,11 @@ const SAVE_DELAY = 500;
 const onOff = (value) => (value ? 'on' : 'off');
 
 export class SettingsPanel {
-  constructor({ settings, onChange, onClearChat, canAddLink, toast }) {
+  constructor({ settings, onChange, onClearChat, canAddLink, getMostVisited, toast }) {
     this.settings = settings;
     this.onChange = onChange;
     this.canAddLink = canAddLink;
+    this.getMostVisited = getMostVisited;
     this.toast = toast;
     this.drawer = $('settings');
 
@@ -25,6 +26,7 @@ export class SettingsPanel {
       toast('conversation cleared');
     });
     $('addLink').addEventListener('click', () => this.addLink());
+    $('mostVisited').addEventListener('click', () => this.useMostVisited());
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.isOpen) {
         this.close();
@@ -191,6 +193,12 @@ export class SettingsPanel {
       return;
     }
     this.settings.links.push({ name: 'new link', key: '', url: 'https://', search: '' });
+    this.renderLinks();
+    this.changed();
+  }
+
+  async useMostVisited() {
+    this.settings.links = await this.getMostVisited();
     this.renderLinks();
     this.changed();
   }

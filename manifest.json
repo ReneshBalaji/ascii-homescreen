@@ -7,7 +7,7 @@
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "permissions": ["storage", "bookmarks"],
+  "permissions": ["storage", "topSites"],
   "host_permissions": [
     "https://suggestqueries.google.com/*",
     "https://generativelanguage.googleapis.com/*",

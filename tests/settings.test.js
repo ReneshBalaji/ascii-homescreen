@@ -9,7 +9,7 @@ globalThis.localStorage = {
 };
 
 const { loadSettings, DEFAULTS } = await import('../js/store.js');
-const { makeLink, linksFromFavorites } = await import('../js/links.js');
+const { makeLink, linksFromSites, linksFromMostVisited } = await import('../js/links.js');
 
 beforeEach(() => memory.clear());
 
@@ -41,38 +41,52 @@ test('well-known sites get a keyword and a search URL', () => {
   assert.equal(makeLink('Blog', 'https://blog.example.com/').key, '');
 });
 
-test('without favorites access, first-run links fall back to five common sites', async () => {
-  const links = await linksFromFavorites();
+test('without history access, first-run links fall back to five common sites', async () => {
+  const links = await linksFromMostVisited();
   assert.equal(links.length, 5);
   assert.ok(links.every((link) => link.name && link.url.startsWith('https://')));
 });
 
-test('first-run links come from the first five favorites', async () => {
-  const favorite = (title, url) => ({ title, url });
+test('first-run links are the five most visited sites, one per site', async () => {
+  const site = (title, url) => ({ title, url });
   globalThis.chrome = {
-    bookmarks: {
-      getTree: async () => [{
-        children: [{
-          id: '1',
-          folderType: 'bookmarks-bar',
-          children: [
-            favorite('GitHub - Where software is built', 'https://github.com/'),
-            { title: 'Folder', children: [] },
-            favorite('Docs', 'https://docs.example.com/'),
-            favorite('One', 'https://one.example/'),
-            favorite('Two', 'https://two.example/'),
-            favorite('Three', 'https://three.example/'),
-            favorite('Four', 'https://four.example/'),
-          ],
-        }],
-      }],
+    topSites: {
+      get: async () => [
+        site('(3) YouTube', 'https://www.youtube.com/watch?v=abc'),
+        site('GitHub: Let’s build from here', 'https://github.com/someone/project'),
+        site('YouTube', 'https://www.youtube.com/'),
+        site('cats - Google Search', 'https://www.google.com/search?q=cats'),
+        site('Course Home - Learning Portal', 'https://lms.example.edu/d2l/home'),
+        site('A very long page title that does not fit', 'https://notes.example.com/page'),
+        site('Docs', 'https://docs.example.com/'),
+        site('Extra', 'https://extra.example.com/'),
+      ],
     },
   };
   try {
-    const links = await linksFromFavorites();
-    assert.deepEqual(links.map((l) => l.name), ['GitHub', 'Docs', 'One', 'Two', 'Three']);
-    assert.equal(links[0].key, 'gh');
+    const links = await linksFromMostVisited();
+    assert.deepEqual(links.map((l) => l.name), ['YouTube', 'GitHub', 'Course Home', 'notes', 'Docs']);
+    assert.deepEqual(links.map((l) => l.url).slice(0, 3), ['https://www.youtube.com/', 'https://github.com/', 'https://lms.example.edu/']);
+    assert.equal(links[1].key, 'gh');
   } finally {
     delete globalThis.chrome;
   }
+});
+
+test('with little history, starter sites fill the remaining places', async () => {
+  globalThis.chrome = {
+    topSites: { get: async () => [{ title: 'Docs', url: 'https://docs.example.com/' }, { title: 'GitHub', url: 'https://github.com/' }] },
+  };
+  try {
+    const links = await linksFromMostVisited();
+    assert.deepEqual(links.map((l) => l.name), ['Docs', 'GitHub', 'YouTube', 'Gmail', 'Wikipedia']);
+  } finally {
+    delete globalThis.chrome;
+  }
+});
+
+test('more links can be taken than the starting five', () => {
+  const sites = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => ({ title: n, url: `https://${n}.example/` }));
+  assert.equal(linksFromSites(sites).length, 5);
+  assert.equal(linksFromSites(sites, 7).length, 7);
 });

@@ -30,7 +30,7 @@ Each of these services handles that data under its own privacy policy.
 ## Permissions
 
 - **storage**: save your settings on your device
-- **bookmarks**: on first run, read the first five sites on your favorites bar to fill the quick links. Favorites are never changed or sent anywhere.
+- **topSites** (read your most visited sites): on first run, and when you press "use my most visited" in settings, the five sites you visit most become the quick links. This list stays on your device and is never sent anywhere.
 - **host access** to the services listed above, so the page can contact them directly
 
 ## Contact

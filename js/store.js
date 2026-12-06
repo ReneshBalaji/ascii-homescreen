@@ -15,7 +15,7 @@ export const DEFAULTS = {
   system: "You are a helpful assistant on the user's browser homescreen. Be concise and clear; use markdown (lists, code blocks) when it helps.",
   // provider is worked out from the key (see providers.js); prefer: smart | fast
   ai: { key: '', provider: '', model: '', prefer: 'smart' },
-  links: null,               // null until the first run fills it from the user's favorites
+  links: null,               // null until the first run fills it from the most visited sites
 };
 
 export async function load(key, fallback) {

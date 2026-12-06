@@ -35,7 +35,7 @@ Search Google with live suggestions, open sites by typing their address, or pres
 Paste an API key from Google Gemini, OpenAI, Anthropic Claude, Groq, OpenRouter, xAI Grok, Perplexity, DeepSeek or Mistral. The provider is detected from the key automatically. Gemini and Groq both offer free keys.
 
 **Quick links**
-On first run the top bar is filled from the first five sites on your favorites bar. Add more until the bar is full, and give them keywords such as "yt" to open them from the search box.
+On first run the top bar shows the five sites you visit most, and one click in settings refreshes them. Add more until the bar is full, and give them keywords such as "yt" to open them from the search box.
 
 **Speed test**
 Measure download, upload, ping, jitter and lag under load, with a gaming rating and a live ping graph.
@@ -52,7 +52,7 @@ new tab, homescreen, ascii, pixel art, start page, ai chat, speed test
 ## Permission justifications
 
 - **storage:** saves the user's settings, quick links and AI key on their device.
-- **bookmarks:** read once on first run to copy the first five favorites into the quick links. Favorites are never changed or transmitted.
+- **topSites:** reads the user's most visited sites on first run (and when they press "use my most visited") to fill the quick links. The list never leaves the device.
 - **suggestqueries.google.com:** fetches search suggestions while the user types in search mode.
 - **AI provider hosts** (generativelanguage.googleapis.com, api.openai.com, api.anthropic.com, api.groq.com, openrouter.ai, api.x.ai, api.perplexity.ai, api.deepseek.com, api.mistral.ai): sends the user's questions to the provider whose API key they entered. Only the provider matching that key is contacted.
 - **Remote code:** none. All scripts are included in the package.
