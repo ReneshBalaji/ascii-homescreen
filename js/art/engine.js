@@ -9,10 +9,11 @@ import { TAU, rand, pick } from './util.js';
 import { createRenderer, CellBuffers } from './renderer.js';
 import { butterfly } from './themes/butterfly.js';
 import { koi } from './themes/koi.js';
+import { bloodmoon } from './themes/bloodmoon.js';
 import { pixel } from './styles/pixel.js';
 import { ascii } from './styles/ascii.js';
 
-export const THEMES = { butterfly, koi };
+export const THEMES = { butterfly, koi, bloodmoon };
 export const STYLES = { pixel, ascii };
 
 const STILL_FRAMES = 90;       // frames simulated before drawing a still image (animation off)

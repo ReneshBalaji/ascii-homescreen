@@ -36,6 +36,12 @@ body[data-theme="butterfly"] {
   --bg: #05070f;
 }
 
+body[data-theme="bloodmoon"] {
+  --bg: #080305;
+  --accent: #e5502c;
+  --accent-soft: rgba(229, 80, 44, 0.16);
+}
+
 body[data-theme="koi"] {
   --bg: #040c10;
   --accent: #ff8a4c;
