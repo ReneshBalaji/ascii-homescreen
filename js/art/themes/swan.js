@@ -17,12 +17,14 @@ const depthAt = (y, H) => 0.55 + 0.6 * clamp(y / H, 0, 1);
 
 function spawnSwan(view) {
   const { W, H } = view;
+  const heading = rand(TAU);
+  const facing = Math.cos(heading) < 0 ? -1 : 1;
   return {
     x: rand(W * 0.1, W * 0.9),
     y: rand(H * 0.15, H * 0.9),
     base: rand(115, 150) * (W < 900 ? 0.75 : 1),
     size: 0,
-    heading: rand(TAU),
+    heading,
     turn: 0,
     turnGoal: rand(-0.3, 0.3),
     cruise: rand(12, 24),
@@ -36,7 +38,8 @@ function spawnSwan(view) {
     ky: 0,
     px: 0,                    // nudges from neighbours
     py: 0,
-    facing: 1,                // eases between -1 and 1 when the swan turns
+    facing,                   // eases between -1 and 1 when the swan turns
+    facingGoal: facing,
     seed: rand(100),
     age: 0,
     bob: 0,
@@ -92,7 +95,10 @@ function glide(s, dt, view, state) {
   s.x = clamp(s.x + s.vx * dt, -s.size * 0.3, W + s.size * 0.3);
   s.y = clamp(s.y + s.vy * dt, H * 0.08, H * 0.97);
   s.bob = Math.sin(s.age * 0.9 + s.seed) * 2.5;
-  if (Math.abs(s.vx) > 2) s.facing += (Math.sign(s.vx) - s.facing) * approach(1.6, dt);
+  // only turn round once clearly heading the other way, so a swan drifting up or down
+  // doesn't keep flicking back and forth; the turn itself takes a couple of seconds
+  if (Math.abs(s.vx) > 6) s.facingGoal = Math.sign(s.vx);
+  s.facing += (s.facingGoal - s.facing) * approach(1.1, dt);
 
   // a V of ripples spreads out behind
   s.wakeDue += dt * (0.5 + Math.hypot(s.vx, s.vy) / 30);
@@ -126,27 +132,37 @@ function spreadOut(swans) {
 
 // Body, folded wing, S-shaped neck and head, facing +x in a box `size` wide.
 // `cell` keeps the neck at least one grid cell thick, so it never breaks up into gaps.
+//
+// Turning: `facing` runs from 1 (side view, facing right) through 0 (facing the viewer) to -1.
+// As it nears 0 the body shortens into a rounder oval, the neck swings up over the middle and
+// the beak points out at you, so the swan comes round instead of flipping like a card.
 function swanShape(ctx, s, cell) {
   const z = s.size;
   const lift = s.preen;
+  const side = Math.min(1, Math.abs(s.facing));   // 1 side on, 0 head on
   ctx.save();
   ctx.translate(s.x, s.y);
-  ctx.scale(s.facing, 1);
+  ctx.scale(s.facing < 0 ? -1 : 1, 1);
 
   const bodyShade = ctx.createLinearGradient(0, -z * 0.25, 0, z * 0.1);
   bodyShade.addColorStop(0, '#ffffff');
   bodyShade.addColorStop(0.65, '#e3ebf8');
   bodyShade.addColorStop(1, '#8fa3c6');
 
-  // body: a long teardrop with an upturned tail
+  // body and wing, foreshortened (and centred) as the swan turns toward you
+  ctx.save();
+  ctx.translate(z * 0.06 * (1 - side), 0);
+  ctx.scale(0.42 + 0.58 * side, 1);
+  const tail = -z * (0.06 + 0.1 * side);          // the upturned tail flattens head on
+
   ctx.fillStyle = bodyShade;
   ctx.beginPath();
-  ctx.moveTo(-z * 0.52, -z * 0.16);                                   // tail tip
+  ctx.moveTo(-z * 0.52, tail);                                         // tail tip
   ctx.quadraticCurveTo(-z * 0.4, -z * 0.12, -z * 0.3, -z * 0.15);
   ctx.bezierCurveTo(-z * 0.05, -z * 0.27, z * 0.22, -z * 0.24, z * 0.33, -z * 0.12);  // back to chest
   ctx.quadraticCurveTo(z * 0.4, -z * 0.02, z * 0.34, z * 0.06);      // chest down to the water
   ctx.lineTo(-z * 0.36, z * 0.06);                                     // waterline
-  ctx.quadraticCurveTo(-z * 0.48, z * 0.0, -z * 0.52, -z * 0.16);
+  ctx.quadraticCurveTo(-z * 0.48, z * 0.0, -z * 0.52, tail);
   ctx.fill();
 
   // folded wing, raised into an arch when the swan is wary
@@ -165,34 +181,37 @@ function swanShape(ctx, s, cell) {
     ctx.quadraticCurveTo(fx + z * 0.06, -z * 0.18, fx + z * 0.12, -z * 0.14);
   }
   ctx.stroke();
+  ctx.restore();
 
-  // the S-curved neck
+  // the S-curved neck; seen head on it straightens up over the middle of the body
   const sway = Math.sin(s.age * 0.7 + s.seed) * z * 0.02;
-  const headX = z * 0.4 + sway;
+  const nx = (x) => x * side + sway * (1 - side) * 0.5;
+  const headX = nx(z * 0.4) + sway * side;
   const headY = -z * 0.74;
   ctx.strokeStyle = '#f6f9ff';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(z * 0.085, cell * 0.95);
   ctx.beginPath();
-  ctx.moveTo(z * 0.26, -z * 0.16);
-  ctx.bezierCurveTo(z * 0.46, -z * 0.32, z * 0.12, -z * 0.5, z * 0.24 + sway, -z * 0.66);
-  ctx.quadraticCurveTo(z * 0.3 + sway, -z * 0.76, headX, headY);
+  ctx.moveTo(nx(z * 0.26), -z * 0.16);
+  ctx.bezierCurveTo(nx(z * 0.46), -z * 0.32, nx(z * 0.12), -z * 0.5, nx(z * 0.24) + sway * side, -z * 0.66);
+  ctx.quadraticCurveTo(nx(z * 0.3) + sway * side, -z * 0.76, headX, headY);
   ctx.stroke();
 
-  // head, dark eye patch and orange beak
+  // head, dark eye patch and orange beak, the beak shortening as it points at you
+  const beak = Math.max(side, 0.3);
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.ellipse(headX + z * 0.03, headY + z * 0.01, z * 0.075, z * 0.05, 0.15, 0, TAU);
+  ctx.ellipse(headX + z * 0.03 * side, headY + z * 0.01, z * 0.075 * (0.65 + 0.35 * side), z * 0.05, 0.15 * side, 0, TAU);
   ctx.fill();
   ctx.fillStyle = '#1a1d2b';
   ctx.beginPath();
-  ctx.ellipse(headX + z * 0.075, headY + z * 0.01, z * 0.028, z * 0.022, 0.3, 0, TAU);
+  ctx.ellipse(headX + z * 0.075 * side, headY + z * 0.01, z * 0.028, z * 0.022, 0.3 * side, 0, TAU);
   ctx.fill();
   ctx.fillStyle = '#ff8a3a';
   ctx.beginPath();
-  ctx.moveTo(headX + z * 0.085, headY - z * 0.005);
-  ctx.lineTo(headX + z * 0.2, headY + z * 0.04);
-  ctx.lineTo(headX + z * 0.085, headY + z * 0.035);
+  ctx.moveTo(headX + z * 0.085 * side - z * 0.02 * (1 - side), headY - z * 0.005);
+  ctx.lineTo(headX + z * (0.085 * side + 0.115 * beak), headY + z * 0.04);
+  ctx.lineTo(headX + z * 0.085 * side - z * 0.02 * (1 - side), headY + z * 0.035);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
