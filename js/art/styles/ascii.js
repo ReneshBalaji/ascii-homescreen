@@ -16,9 +16,9 @@ export const ascii = {
   sceneDim: 0.35,
   sceneDust: true, // dust is part of the scene, so it turns into characters too
 
-  // detail 0–100: font size from 11.5px down to 5px
+  // detail 0–100: font size from 11.5px down to 3.2px
   grid(detail, measureCtx) {
-    const fontSize = 11.5 - 6.5 * (clamp(detail, 0, 100) / 100);
+    const fontSize = 11.5 - 8.3 * (clamp(detail, 0, 100) / 100);
     const font = `${fontSize.toFixed(2)}px ${FONT_FAMILY}`;
     measureCtx.font = font;
     const width = measureCtx.measureText('M').width || fontSize * 0.6;

@@ -34,9 +34,9 @@ export const pixel = {
   sceneDim: 0.45,
   sceneDust: false, // dust is drawn as loose symbols between the boxes
 
-  // detail 0–100: boxes from 16px down to 7px
+  // detail 0–100: boxes from 16px down to 4px
   grid(detail) {
-    const size = Math.round(15.5 - 8.5 * (clamp(detail, 0, 100) / 100));
+    const size = Math.round(15.5 - 11.5 * (clamp(detail, 0, 100) / 100));
     return { cellWidth: size, cellHeight: size, font: `600 ${Math.round(size * 0.66)}px ${FONT_FAMILY}` };
   },
 
