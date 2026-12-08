@@ -1,60 +1,126 @@
-// A moonlit lake: white swans glide across still water, each leaving a wake and a faint
-// reflection under the moon.
+// A quiet pond seen from the bank: white swans roam the water, leaving wakes and faint
+// reflections, between lily pads, reeds and the odd ripple. They paddle away from the cursor,
+// and a click drops a pebble that sends nearby swans off.
 
-import { TAU, rand, clamp } from '../util.js';
+import { TAU, rand, pick, clamp } from '../util.js';
 
-const wave = (t, seed) => Math.sin(t * 0.8 + seed) * 0.6 + Math.sin(t * 1.9 + seed * 1.7) * 0.4;
+const PETAL = '#f3a7c4';
+const MAX_RINGS = 24;
+
+const approach = (rate, dt) => 1 - Math.exp(-rate * dt);
+const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+// nearer the bottom of the screen is nearer the viewer, so things there look bigger
+const depthAt = (y, H) => 0.55 + 0.6 * clamp(y / H, 0, 1);
 
 // ---------------------------------------------------------------- swans on the water
 
-function spawnSwan(view, initial) {
-  const horizon = view.H * 0.32;
-  const depth = rand(0.55, 1.15);
-  // nearer swans sit lower on the screen and look bigger
-  const y = horizon + (view.H - horizon) * clamp((depth - 0.45) / 0.8, 0.12, 0.92);
-  const dir = Math.random() < 0.5 ? 1 : -1;
-  const size = rand(120, 165) * depth * (view.W < 900 ? 0.75 : 1);
+function spawnSwan(view) {
+  const { W, H } = view;
   return {
-    x: initial ? rand(view.W) : dir > 0 ? -size : view.W + size,
-    y, baseY: y, depth, dir, size,
-    facing: dir,              // eases between -1 and 1 when the swan turns
-    cruise: rand(16, 30) * (0.6 + depth * 0.5),
+    x: rand(W * 0.1, W * 0.9),
+    y: rand(H * 0.15, H * 0.9),
+    base: rand(115, 150) * (W < 900 ? 0.75 : 1),
+    size: 0,
+    heading: rand(TAU),
+    turn: 0,
+    turnGoal: rand(-0.3, 0.3),
+    cruise: rand(12, 24),
+    speed: 0,
+    timer: rand(3, 8),
     vx: 0,
     vy: 0,
+    fx: 0,                    // paddling away from the cursor
+    fy: 0,
+    kx: 0,                    // push from a pebble, fading out
+    ky: 0,
+    px: 0,                    // nudges from neighbours
+    py: 0,
+    facing: 1,                // eases between -1 and 1 when the swan turns
     seed: rand(100),
     age: 0,
+    bob: 0,
     wakeDue: 0,
     preen: 0,                 // 0..1, wings lifted when something comes close
   };
 }
 
 function glide(s, dt, view, state) {
+  const { W, H, mouse } = view;
   s.age += dt;
-  let away = 0;
+  s.size = s.base * depthAt(s.y, H);
+
+  // drift along in long, lazy curves
+  if ((s.timer -= dt) <= 0) {
+    s.timer = rand(3, 8);
+    s.turnGoal = rand(-0.35, 0.35);
+    s.cruise = rand(10, 26);
+  }
+  s.turn += (s.turnGoal - s.turn) * approach(0.8, dt);
+  s.heading += s.turn * dt;
+  if (s.x < W * 0.08 || s.x > W * 0.92 || s.y < H * 0.12 || s.y > H * 0.93) {
+    s.heading += angleTo(s.heading, Math.atan2(H * 0.55 - s.y, W / 2 - s.x)) * approach(1.2, dt);
+  }
+
+  // keep clear of the cursor, wings lifted
+  let ax = 0;
+  let ay = 0;
   let closeness = 0;
-  if (view.mouse.active) {
-    const dx = s.x - view.mouse.x;
-    const dy = s.y - view.mouse.y;
+  if (mouse.active) {
+    const dx = s.x - mouse.x;
+    const dy = s.y - mouse.y;
     const dist = Math.hypot(dx, dy) || 1;
-    const radius = 240;
+    const radius = 230;
     if (dist < radius) {
       closeness = 1 - dist / radius;
-      away = (dx / dist) * closeness * 70;
+      ax = (dx / dist) * closeness * 70;
+      ay = (dy / dist) * closeness * 35;
     }
   }
-  s.preen += (closeness - s.preen) * Math.min(1, dt * (closeness > s.preen ? 3 : 0.8));
+  s.preen += (closeness - s.preen) * approach(closeness > s.preen ? 3 : 0.8, dt);
+  s.fx += (ax - s.fx) * approach(2, dt);
+  s.fy += (ay - s.fy) * approach(2, dt);
+  const fade = approach(1.4, dt);
+  s.kx -= s.kx * fade;
+  s.ky -= s.ky * fade;
 
-  const target = s.dir * s.cruise * (1 + s.preen * 1.4) + away;
-  s.vx += (target - s.vx) * Math.min(1, dt * 0.6);
-  s.x += s.vx * dt;
-  s.y = s.baseY + Math.sin(s.age * 0.9 + s.seed) * 2.5;
-  s.facing += (Math.sign(s.vx || s.dir) - s.facing) * Math.min(1, dt * 2.2);
+  s.speed += (s.cruise * (1 + s.preen) - s.speed) * approach(1, dt);
+  const vx = Math.cos(s.heading) * s.speed + s.fx + s.kx + s.px;
+  const vy = Math.sin(s.heading) * s.speed * 0.45 + s.fy + s.ky + s.py;   // flatter in depth
+  s.vx += (vx - s.vx) * approach(3, dt);
+  s.vy += (vy - s.vy) * approach(3, dt);
+  s.x = clamp(s.x + s.vx * dt, -s.size * 0.3, W + s.size * 0.3);
+  s.y = clamp(s.y + s.vy * dt, H * 0.08, H * 0.97);
+  s.bob = Math.sin(s.age * 0.9 + s.seed) * 2.5;
+  if (Math.abs(s.vx) > 2) s.facing += (Math.sign(s.vx) - s.facing) * approach(1.6, dt);
 
   // a V of ripples spreads out behind
-  s.wakeDue += dt * (0.8 + Math.abs(s.vx) / 30);
+  s.wakeDue += dt * (0.5 + Math.hypot(s.vx, s.vy) / 30);
   if (s.wakeDue >= 1) {
     s.wakeDue = 0;
-    state.ripples.push({ x: s.x - Math.sign(s.facing) * s.size * 0.42, y: s.y + s.size * 0.06, dir: -Math.sign(s.facing), r: s.size * 0.08, age: 0, life: 3.2, depth: s.depth });
+    const back = -Math.sign(s.facing || 1);
+    state.ripples.push({ x: s.x + back * s.size * 0.42, y: s.y + s.size * 0.06, dir: back, r: s.size * 0.08, age: 0, life: 3.2, depth: depthAt(s.y, H) });
+  }
+}
+
+// Swans that drift too close ease apart rather than overlapping.
+function spreadOut(swans) {
+  for (const s of swans) s.px = s.py = 0;
+  for (let i = 0; i < swans.length; i++) {
+    for (let j = i + 1; j < swans.length; j++) {
+      const a = swans[i];
+      const b = swans[j];
+      const dx = b.x - a.x;
+      const dy = (b.y - a.y) * 2.2;            // depth looks compressed, so weigh it more
+      const room = (a.size + b.size) * 0.5;
+      if (dx * dx + dy * dy >= room * room) continue;
+      const dist = Math.hypot(dx, dy) || 1;
+      const push = ((room - dist) / room) * 30;
+      a.px -= (dx / dist) * push;
+      a.py -= (dy / dist) * push * 0.5;
+      b.px += (dx / dist) * push;
+      b.py += (dy / dist) * push * 0.5;
+    }
   }
 }
 
@@ -132,107 +198,223 @@ function swanShape(ctx, s, cell) {
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- the pond
+
+function scatterPond(W, H) {
+  const small = W < 900 ? 0.75 : 1;
+  const pads = Array.from({ length: Math.round(clamp((W * H) / 220000, 5, 10)) }, () => {
+    const y = rand(H * 0.12, H * 0.95);
+    return {
+      x: rand(W * 0.04, W * 0.96), y,
+      r: rand(22, 38) * small * depthAt(y, H),
+      notch: rand(TAU),
+      seed: rand(100),
+      flower: Math.random() < 0.35,
+    };
+  });
+  const reeds = [];
+  for (const [from, to] of [[0, W * 0.1], [W * 0.9, W]]) {
+    for (let x = from; x < to; x += rand(7, 14) * small) {
+      reeds.push({ x, h: H * rand(0.1, 0.24), lean: rand(-0.12, 0.12), seed: rand(100), head: Math.random() < 0.3 });
+    }
+  }
+  return {
+    pads,
+    reeds,
+    streaks: Array.from({ length: Math.round((W * H) / 9000) }, () => ({
+      x: rand(W), y: rand(H), w: rand(14, 46), phase: rand(TAU), speed: rand(0.4, 1.1),
+    })),
+  };
+}
+
+function drawPad(ctx, p, t) {
+  const y = p.y + Math.sin(t * 0.6 + p.seed) * 1.5;
+  ctx.save();
+  ctx.translate(p.x, y);
+  ctx.scale(1, 0.42);                          // seen at a low angle
+  ctx.fillStyle = '#2d6a4f';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, p.r, p.notch + 0.3, p.notch - 0.3 + TAU);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 190, 140, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = 1; k < 6; k++) {
+    const a = p.notch + (k / 6) * TAU;
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * p.r * 0.85, Math.sin(a) * p.r * 0.85);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  if (p.flower) {
+    const z = p.r * 0.32;
+    ctx.fillStyle = PETAL;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + p.seed;
+      ctx.beginPath();
+      ctx.ellipse(p.x + Math.cos(a) * z * 0.6, y - z * 0.5 + Math.sin(a) * z * 0.3, z * 0.55, z * 0.3, a, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe08a';
+    ctx.beginPath();
+    ctx.arc(p.x, y - z * 0.5, z * 0.28, 0, TAU);
+    ctx.fill();
+  }
+}
+
 // ---------------------------------------------------------------- theme
 
 export const swan = {
   id: 'swan',
-  // Pixel style shades, dark to light.
-  palette: ['#0d1834', '#17284f', '#243a6c', '#3a5590', '#6a86b8', '#a5badb', '#d8e3f3', '#ffffff'],
-  dust: { density: 0.006, colors: ['#6f86b8', '#8ea3cf', '#4d6497'], alpha: [0.15, 0.45], twinkle: 1.1, chars: '+.:.' },
+  // no palette: the pixel style keeps the scene's colours (white swans, green pads, pink lilies)
+  dust: { density: 0.005, colors: ['#6f8fb8', '#8eb3cf', '#4d7497'], alpha: [0.12, 0.38], twinkle: 0.9, chars: '+.:.' },
 
   init(view) {
     const { W, H } = view;
-    const count = clamp(Math.round((W * H) / 380000), 3, 5);
-    const swans = Array.from({ length: count }, () => spawnSwan(view, true));
     return {
-      moon: { x: W * 0.2, y: H * 0.14, r: Math.min(W, H) * 0.055 },
-      swans,
+      swans: Array.from({ length: clamp(Math.round((W * H) / 240000), 5, 8) }, () => spawnSwan(view)),
+      pond: scatterPond(W, H),
       ripples: [],
+      rings: [],
+      nextRing: rand(1, 3),
+      petals: Array.from({ length: 7 }, () => ({ x: rand(W), y: rand(H), seed: rand(100), char: pick('.*.'), drift: rand(4, 9) })),
       time: 0,
     };
   },
 
   update(state, dt, view) {
+    const { W, H } = view;
     state.time += dt;
 
-    for (let i = 0; i < state.swans.length; i++) {
-      const s = state.swans[i];
-      glide(s, dt, view, state);
-      if (s.x < -s.size * 1.4 || s.x > view.W + s.size * 1.4) state.swans[i] = spawnSwan(view, false);
-    }
-    state.swans.sort((a, b) => a.depth - b.depth);
+    spreadOut(state.swans);
+    for (const s of state.swans) glide(s, dt, view, state);
+    state.swans.sort((a, b) => a.y - b.y);   // nearer swans drawn on top
 
     state.ripples = state.ripples.filter((r) => {
       r.age += dt;
       r.r += dt * 18 * r.depth;
       return r.age < r.life;
     });
+
+    // now and then a fish rises somewhere and leaves a ring
+    if ((state.nextRing -= dt) <= 0 && state.rings.length < MAX_RINGS) {
+      state.nextRing = rand(1.5, 4);
+      state.rings.push({ x: rand(W * 0.05, W * 0.95), y: rand(H * 0.1, H * 0.95), age: 0, life: 2.6, grow: 22 });
+    }
+    state.rings = state.rings.filter((r) => (r.age += dt) < r.life);
+
+    // a few lily petals float on the current
+    for (const p of state.petals) {
+      p.x += (p.drift + Math.sin(state.time * 0.3 + p.seed) * 4) * dt;
+      p.y += Math.sin(state.time * 0.2 + p.seed * 2) * 3 * dt;
+      if (p.x > W + 10) {
+        p.x = -10;
+        p.y = rand(H);
+      }
+    }
+  },
+
+  // a pebble: rings on the water, and nearby swans paddle off
+  click(state, x, y) {
+    state.rings.push({ x, y, age: 0, life: 2.2, grow: 45 });
+    for (const s of state.swans) {
+      const dx = s.x - x;
+      const dy = s.y - y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist > 260) continue;
+      const push = 60 + 120 * (1 - dist / 260);
+      s.kx += (dx / dist) * push;
+      s.ky += (dy / dist) * push * 0.5;
+      s.preen = 1;
+      s.heading = Math.atan2(dy, dx);
+    }
   },
 
   draw(state, ctx, view) {
-    const { W, H } = view;
-    const { moon } = state;
+    const { H, cellWidth: cell, cellHeight } = view;
+    const { pond } = state;
     const t = state.time;
-    const horizon = H * 0.32;
 
-    // the moon with a soft halo
-    const halo = ctx.createRadialGradient(moon.x, moon.y, moon.r, moon.x, moon.y, moon.r * 3.2);
-    halo.addColorStop(0, 'rgba(170, 195, 240, 0.28)');
-    halo.addColorStop(1, 'rgba(40, 60, 110, 0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(moon.x - moon.r * 3.2, moon.y - moon.r * 3.2, moon.r * 6.4, moon.r * 6.4);
-    const face = ctx.createRadialGradient(moon.x - moon.r * 0.3, moon.y - moon.r * 0.3, moon.r * 0.1, moon.x, moon.y, moon.r);
-    face.addColorStop(0, '#ffffff');
-    face.addColorStop(1, '#c6d4ee');
-    ctx.fillStyle = face;
-    ctx.beginPath();
-    ctx.arc(moon.x, moon.y, moon.r, 0, TAU);
-    ctx.fill();
-
-    // a thin band of mist along the far shore
-    const mist = ctx.createLinearGradient(0, horizon - H * 0.04, 0, horizon + H * 0.04);
-    mist.addColorStop(0, 'rgba(60, 85, 140, 0)');
-    mist.addColorStop(0.5, `rgba(90, 115, 170, ${0.22 + 0.03 * wave(t * 0.3, 2)})`);
-    mist.addColorStop(1, 'rgba(60, 85, 140, 0)');
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, horizon - H * 0.04, W, H * 0.08);
-
-    // the moon's reflection: short glints that widen toward the viewer and shimmer
-    ctx.fillStyle = '#c9d8f5';
-    for (let y = horizon + 6, k = 0; y < H; y += 9, k++) {
-      const near = (y - horizon) / (H - horizon);
-      const width = moon.r * (0.6 + near * 2.4) * (0.6 + 0.4 * Math.sin(t * 1.3 + k * 1.7));
-      const shift = Math.sin(t * 0.9 + k * 0.8) * moon.r * 0.5 * near;
-      ctx.globalAlpha = (0.32 - near * 0.18) * (0.6 + 0.4 * Math.sin(t * 2.1 + k * 2.3));
-      ctx.fillRect(moon.x - width / 2 + shift, y, width, 2.5);
+    // light catching small waves
+    ctx.fillStyle = '#7fa6c9';
+    for (const s of pond.streaks) {
+      ctx.globalAlpha = 0.06 + 0.12 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+      ctx.fillRect(s.x + Math.sin(t * 0.3 + s.phase) * 6, s.y, s.w * (0.7 + 0.3 * Math.sin(t * 0.5 + s.phase)), Math.max(2, cellHeight * 0.6));
     }
     ctx.globalAlpha = 1;
 
+    // rings from fish and pebbles
+    ctx.strokeStyle = '#9fc3e6';
+    ctx.lineWidth = Math.max(1.6, cell * 0.45);
+    for (const r of state.rings) {
+      const k = r.age / r.life;
+      ctx.globalAlpha = (1 - k) * 0.45;
+      for (const scale of [1, 0.6]) {
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, (4 + r.age * r.grow) * scale, (4 + r.age * r.grow) * scale * 0.4, 0, 0, TAU);
+        ctx.stroke();
+      }
+    }
+
     // wakes
     ctx.strokeStyle = '#a9bde4';
+    ctx.lineWidth = 1.6;
     for (const r of state.ripples) {
-      const fade = 1 - r.age / r.life;
-      ctx.globalAlpha = fade * 0.45 * r.depth;
-      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = (1 - r.age / r.life) * 0.45 * r.depth;
       ctx.beginPath();
       ctx.ellipse(r.x, r.y, r.r * 1.6, r.r * 0.35, 0, r.dir > 0 ? -0.9 : Math.PI - 0.6, r.dir > 0 ? 0.6 : Math.PI + 0.9);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
 
+    for (const p of pond.pads) drawPad(ctx, p, t);
+
     // swans with their reflections, far ones first
     for (const s of state.swans) {
-      // the reflection: mirrored at the waterline and squashed
-      const waterline = s.y + s.size * 0.06;
-      ctx.globalAlpha = 0.18 * s.depth;
+      const depth = depthAt(s.y, H);
+      const waterline = s.y + s.bob + s.size * 0.06;
       ctx.save();
+      ctx.globalAlpha = 0.18 * depth;
       ctx.translate(0, waterline * 1.6);
       ctx.scale(1, -0.6);
-      swanShape(ctx, s, view.cellWidth);
+      ctx.translate(0, s.bob);
+      swanShape(ctx, s, cell);
       ctx.restore();
-      ctx.globalAlpha = clamp(0.6 + s.depth * 0.4, 0, 1);
-      swanShape(ctx, s, view.cellWidth);
+      ctx.save();
+      ctx.globalAlpha = clamp(0.6 + depth * 0.4, 0, 1);
+      ctx.translate(0, s.bob);
+      swanShape(ctx, s, cell);
+      ctx.restore();
     }
-    ctx.globalAlpha = 1;
+
+    // reeds in the near corners, swaying
+    ctx.lineCap = 'round';
+    for (const r of pond.reeds) {
+      const sway = Math.sin(t * 0.7 + r.seed) * 0.05 + r.lean;
+      const tipX = r.x + Math.sin(sway) * r.h;
+      const tipY = H - Math.cos(sway) * r.h;
+      ctx.strokeStyle = '#3d6b4c';
+      ctx.lineWidth = Math.max(2, cell * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(r.x, H + 2);
+      ctx.quadraticCurveTo(r.x + Math.sin(sway) * r.h * 0.4, H - r.h * 0.5, tipX, tipY);
+      ctx.stroke();
+      if (r.head) {
+        ctx.strokeStyle = '#7a5434';
+        ctx.lineWidth = Math.max(5, cell * 0.9);
+        ctx.beginPath();
+        ctx.moveTo(r.x + Math.sin(sway) * r.h * 0.82, H - Math.cos(sway) * r.h * 0.82);
+        ctx.lineTo(r.x + Math.sin(sway) * r.h * 0.95, H - Math.cos(sway) * r.h * 0.95);
+        ctx.stroke();
+      }
+    }
+  },
+
+  // floating petals as loose symbols on top
+  trail(state, put) {
+    for (const p of state.petals) put(p.x, p.y, p.char, PETAL, 0.75);
   },
 };
