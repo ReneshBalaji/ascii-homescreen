@@ -242,7 +242,7 @@ export const swan = {
       f.phase += dt * 3.2;
       // a loose feather now and then
       if (Math.random() < dt * 0.8 && state.feathers.length < MAX_FEATHERS) {
-        state.feathers.push({ x: f.x, y: f.y, vx: f.dir * 10, vy: rand(10, 20), age: 0, life: rand(5, 8), seed: rand(100), char: pick(".,'+"), color: pick(FEATHER_COLORS) });
+        state.feathers.push({ x: f.x, y: f.y, vx: f.dir * 10, vy: rand(10, 20), age: 0, life: rand(5, 8), seed: rand(100), char: pick('.,:+'), color: pick(FEATHER_COLORS) });
       }
       if (f.x < -f.size * 2 || f.x > view.W + f.size * 2) state.flyer = null;
     } else if ((state.nextFlyer -= dt) <= 0) {

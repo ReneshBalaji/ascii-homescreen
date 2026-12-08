@@ -11,16 +11,18 @@ import { butterfly } from './themes/butterfly.js';
 import { koi } from './themes/koi.js';
 import { bloodmoon } from './themes/bloodmoon.js';
 import { swan } from './themes/swan.js';
+import { crab } from './themes/crab.js';
 import { pixel } from './styles/pixel.js';
 import { ascii } from './styles/ascii.js';
 
-export const THEMES = { butterfly, koi, swan, bloodmoon };
+export const THEMES = { butterfly, koi, swan, crab, bloodmoon };
 export const STYLES = { pixel, ascii };
 
 const STILL_FRAMES = 90;       // frames simulated before drawing a still image (animation off)
 const REDUCED_FPS = 15;
 const SLOW_FRAME_MS = 12;      // above this average cost per frame, drop to 30 fps
 const FAST_FRAME_MS = 6;       // below it, go back to every display frame
+const CONTROLS = 'a, button, input, textarea, select, label, form, .drawer, .chat, .speed';
 
 export class ArtEngine {
   // art: the canvas the art is drawn on. glow / soft: blurred copies of the scene (CSS does the blur).
@@ -51,6 +53,11 @@ export class ArtEngine {
       this.mouse.active = true;
     });
     document.addEventListener('mouseleave', () => (this.mouse.active = false));
+    // a click on the background (not on a control or panel) lets the theme react, if it wants to
+    addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.state || e.target.closest(CONTROLS)) return;
+      this.theme.click?.(this.state, e.clientX, e.clientY, this);
+    });
     document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.start()));
   }
 
