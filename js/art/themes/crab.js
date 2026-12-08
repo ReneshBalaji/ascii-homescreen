@@ -1,35 +1,45 @@
-// A beach at dusk: little crabs scuttle sideways over the sand, stop to wave their claws or
-// blow a bubble, and leave rows of tiny footprints while waves wash in along the top.
-// Click near a crab and it scurries away with its claws up.
+// Crabs all over a dark beach: they wander about, pause to wave their claws or blow a
+// bubble, and leave rows of tiny footprints. Click near some and they scurry away.
 
 import { TAU, rand, pick, clamp } from '../util.js';
 
 const SHELLS = [['#ff7a45', '#c8401f'], ['#ff9150', '#d24f22'], ['#f45b3e', '#ab2d1b']]; // light, dark
 const SAND = '#c9a57a';
-const FLEE_RADIUS = 240;
-const MAX_TRACKS = 300;
-const MAX_BUBBLES = 30;
+const FLEE_RADIUS = 200;
+const MAX_TRACKS = 700;
+const MAX_BUBBLES = 40;
 
-// where the waves reach, moving slowly in and out
-const shoreAt = (t, H) => H * 0.18 + Math.sin(t * 0.45) * H * 0.018;
+// Share of the way to move toward a target this frame. Being based on time rather than
+// frames, every change eases out the same way at any frame rate.
+const approach = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+// smallest signed difference between two angles
+const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 // ---------------------------------------------------------------- crabs
 
 function spawnCrab(view) {
   const { W, H } = view;
-  const size = rand(56, 92) * (W < 900 ? 0.75 : 1);
   const [light, dark] = pick(SHELLS);
   return {
-    x: rand(size, W - size),
-    y: rand(H * 0.32, H - size * 0.5),
-    size, light, dark,
+    x: rand(W),
+    y: rand(H),
+    size: rand(30, 50) * (W < 900 ? 0.8 : 1),
+    light, dark,
+    // crabs walk mostly sideways, so headings start near left or right
+    heading: (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.5, 0.5),
+    turn: 0,
+    turnGoal: 0,
+    goal: 0,           // speed it's heading for: 0 while resting
+    want: 0,           // eases toward goal, so starting and stopping is gradual
+    speed: 0,
+    timer: rand(0.3, 3),
+    fx: 0,             // push from a click, fading out
+    fy: 0,
+    px: 0,             // push from crowding neighbours
+    py: 0,
     vx: 0,
     vy: 0,
-    mode: 'rest',
-    timer: rand(0.3, 2.5),
-    dir: 1,
-    speed: 0,
-    drift: 0,
     legs: rand(TAU),   // walk cycle
     clock: rand(10),
     scare: 0,          // 0..1, claws up after a fright
@@ -39,58 +49,80 @@ function spawnCrab(view) {
   };
 }
 
-function scuttle(c, dt, view, state) {
+function wander(c, dt, view, state) {
   const { W, H } = view;
   c.clock += dt;
-  c.timer -= dt;
-  if (c.timer <= 0) {
-    if (c.mode === 'rest') {
-      // crabs walk sideways, so most of the movement is left or right
-      c.mode = 'walk';
-      c.timer = rand(1.2, 3.5);
-      c.dir = Math.random() < 0.5 ? 1 : -1;
-      c.speed = rand(30, 65);
-      c.drift = rand(-12, 12);
-    } else {
-      c.mode = 'rest';
-      c.timer = rand(0.8, 3);
-      c.waving = Math.random() < 0.35;
-    }
+
+  // take turns walking and resting
+  if ((c.timer -= dt) <= 0) {
+    const startWalking = c.goal === 0;
+    c.goal = startWalking ? rand(22, 48) : 0;
+    c.timer = startWalking ? rand(1.5, 4) : rand(0.8, 3);
+    c.turnGoal = rand(-0.7, 0.7);
+    c.waving = !startWalking && Math.random() < 0.3;
+  }
+  c.want += (c.goal - c.want) * approach(1.6, dt);
+  c.speed += (c.want - c.speed) * approach(4, dt);
+  c.turn += (c.turnGoal - c.turn) * approach(1.2, dt);
+  c.heading += c.turn * dt * Math.min(1, c.speed / 30);
+
+  // near an edge, curve back toward the middle instead of bumping into it
+  const margin = c.size * 1.5;
+  if (c.x < margin || c.x > W - margin || c.y < margin || c.y > H - margin) {
+    const inward = Math.atan2(H / 2 - c.y, W / 2 - c.x);
+    c.heading += angleTo(c.heading, inward) * approach(2, dt);
   }
 
-  // stay on the sand and on screen
-  const top = shoreAt(state.time, H) + c.size * 0.7;
-  const bottom = H - c.size * 0.35;
-  const margin = c.size * 0.6;
-  if (c.x < margin) c.dir = 1;
-  else if (c.x > W - margin) c.dir = -1;
-  if (c.y < top + 20) c.drift = Math.abs(c.drift) + 6;
-  else if (c.y > bottom - 20) c.drift = -Math.abs(c.drift) - 6;
+  // a click's push fades smoothly
+  const fade = approach(2.4, dt);
+  c.fx -= c.fx * fade;
+  c.fy -= c.fy * fade;
+  c.scare = Math.max(0, c.scare - dt * 0.5);
 
-  const walking = c.mode === 'walk';
-  const ease = Math.min(1, dt * (c.scare > 0.3 ? 1.8 : 4));
-  c.vx += ((walking ? c.dir * c.speed : 0) - c.vx) * ease;
-  c.vy += ((walking ? c.drift : 0) - c.vy) * ease;
-  c.x = clamp(c.x + c.vx * dt, margin * 0.5, W - margin * 0.5);
-  c.y = clamp(c.y + c.vy * dt, top, bottom);
-  c.scare = Math.max(0, c.scare - dt * 0.55);
+  const vx = Math.cos(c.heading) * c.speed + c.fx + c.px;
+  const vy = Math.sin(c.heading) * c.speed * 0.7 + c.fy + c.py;
+  c.vx += (vx - c.vx) * approach(10, dt);
+  c.vy += (vy - c.vy) * approach(10, dt);
+  c.x = clamp(c.x + c.vx * dt, c.size * 0.4, W - c.size * 0.4);
+  c.y = clamp(c.y + c.vy * dt, c.size * 0.5, H - c.size * 0.3);
 
   const moved = Math.hypot(c.vx, c.vy) * dt;
-  c.legs += moved * 0.32;
+  c.legs += (moved / c.size) * 9;
 
   // footprints, alternating sides
   c.stepDue += moved;
-  if (c.stepDue > c.size * 0.2) {
+  if (c.stepDue > c.size * 0.3) {
     c.stepDue = 0;
     c.side = -c.side;
     if (state.tracks.length < MAX_TRACKS) {
-      state.tracks.push({ x: c.x + c.side * c.size * rand(0.5, 0.7), y: c.y + c.size * rand(0.18, 0.3), age: 0, life: rand(4, 6) });
+      state.tracks.push({ x: c.x + c.side * c.size * rand(0.5, 0.7), y: c.y + c.size * rand(0.18, 0.3), age: 0, life: rand(3.5, 5.5) });
     }
   }
 
   // a resting crab blows the odd bubble
-  if (!walking && c.scare < 0.2 && Math.random() < dt * 0.25 && state.bubbles.length < MAX_BUBBLES) {
-    state.bubbles.push({ x: c.x + rand(-4, 4), y: c.y - c.size * 0.12, age: 0, life: rand(1.2, 2), seed: rand(100), char: pick('oo0.') });
+  if (c.speed < 3 && c.scare < 0.2 && Math.random() < dt * 0.12 && state.bubbles.length < MAX_BUBBLES) {
+    state.bubbles.push({ x: c.x + rand(-3, 3), y: c.y - c.size * 0.12, age: 0, life: rand(1.2, 2), seed: rand(100), char: pick('oo0.') });
+  }
+}
+
+// Crabs that overlap nudge each other apart, so they don't pile up into one blob.
+function spreadOut(crabs) {
+  for (const c of crabs) c.px = c.py = 0;
+  for (let i = 0; i < crabs.length; i++) {
+    const a = crabs[i];
+    for (let j = i + 1; j < crabs.length; j++) {
+      const b = crabs[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const room = (a.size + b.size) * 0.55;
+      if (dx * dx + dy * dy >= room * room) continue;
+      const dist = Math.hypot(dx, dy) || 1;
+      const push = ((room - dist) / room) * 45;
+      a.px -= (dx / dist) * push;
+      a.py -= (dy / dist) * push;
+      b.px += (dx / dist) * push;
+      b.py += (dy / dist) * push;
+    }
   }
 }
 
@@ -98,11 +130,10 @@ function scuttle(c, dt, view, state) {
 // `cell` keeps legs and eyes at least about a grid cell thick, so they don't break up.
 function crabShape(ctx, c, cell, look) {
   const z = c.size;
-  const walking = Math.hypot(c.vx, c.vy) > 6;
-  const bob = walking ? Math.abs(Math.sin(c.legs)) * z * 0.035 : 0;
+  const stride = clamp(Math.hypot(c.vx, c.vy) / 25, 0, 1);   // legs swing more the faster it goes
   const thick = Math.max(z * 0.07, cell * 0.6);
   ctx.save();
-  ctx.translate(c.x, c.y - bob);
+  ctx.translate(c.x, c.y);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -112,7 +143,7 @@ function crabShape(ctx, c, cell, look) {
   ctx.beginPath();
   for (const side of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
-      const swing = Math.sin(c.legs * 2 + k * 2.1 + (side > 0 ? Math.PI : 0)) * z * (walking ? 0.07 : 0.01);
+      const swing = Math.sin(c.legs + k * 2.1 + (side > 0 ? Math.PI : 0)) * z * (0.01 + 0.06 * stride);
       ctx.moveTo(side * z * 0.34, -z * 0.02 + k * z * 0.1);
       ctx.lineTo(side * z * (0.62 + k * 0.03), -z * 0.14 + k * z * 0.15 + swing);
       ctx.lineTo(side * z * (0.76 - k * 0.05), z * 0.16 + k * z * 0.1 + swing * 0.5);
@@ -122,7 +153,7 @@ function crabShape(ctx, c, cell, look) {
 
   // arms and claws: raised high after a fright, waved now and then while resting
   for (const side of [-1, 1]) {
-    const wave = c.waving && c.mode === 'rest' ? Math.max(0, Math.sin(c.clock * 5 + (side > 0 ? 0 : 1.6))) * 0.12 : 0;
+    const wave = c.waving ? Math.max(0, Math.sin(c.clock * 4 + (side > 0 ? 0 : 1.6))) * 0.12 * clamp(1 - c.speed / 10, 0, 1) : 0;
     const lift = c.scare * 0.2 + wave;
     const wristX = side * z * 0.46;
     const wristY = -z * (0.44 + lift);
@@ -134,7 +165,7 @@ function crabShape(ctx, c, cell, look) {
     ctx.lineTo(wristX, wristY);
     ctx.stroke();
 
-    const open = 0.15 + 0.35 * Math.max(c.scare, wave * 6) * Math.abs(Math.sin(c.clock * 9 + side));
+    const open = 0.15 + 0.35 * Math.max(c.scare, wave * 6) * Math.abs(Math.sin(c.clock * 8 + side));
     ctx.save();
     ctx.translate(wristX, wristY);
     ctx.rotate(-side * 0.25);
@@ -205,90 +236,31 @@ function crabShape(ctx, c, cell, look) {
   ctx.restore();
 }
 
-// ---------------------------------------------------------------- things on the sand
-
-function scatterDecor(view, crowd) {
-  const { W, H } = view;
-  const scale = W < 900 ? 0.75 : 1;
-  const spot = () => ({ x: rand(W * 0.03, W * 0.97), y: rand(H * 0.3, H * 0.97), turn: rand(TAU) });
-  return [
-    ...Array.from({ length: Math.round(2 * crowd) }, () => ({ kind: 'star', size: rand(44, 60) * scale, ...spot() })),
-    ...Array.from({ length: Math.round(3 * crowd) }, () => ({ kind: 'shell', size: rand(30, 40) * scale, ...spot() })),
-    ...Array.from({ length: Math.round(3 * crowd) }, () => ({ kind: 'pebble', size: rand(16, 24) * scale, ...spot() })),
-  ];
-}
-
-function drawDecor(ctx, d) {
-  ctx.save();
-  ctx.translate(d.x, d.y);
-  ctx.rotate(d.turn);
-  const z = d.size;
-  if (d.kind === 'star') {
-    ctx.fillStyle = '#e8775a';
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const r = k % 2 ? z * 0.2 : z * 0.5;
-      const a = (k / 10) * TAU;
-      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-  } else if (d.kind === 'shell') {
-    // a scallop: a ribbed fan
-    ctx.fillStyle = '#e6d2b8';
-    ctx.beginPath();
-    ctx.moveTo(0, z * 0.35);
-    ctx.arc(0, z * 0.35, z * 0.6, -Math.PI * 0.85, -Math.PI * 0.15);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#a88f72';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let k = 1; k < 5; k++) {
-      const a = -Math.PI * (0.85 - k * 0.14);
-      ctx.moveTo(0, z * 0.35);
-      ctx.lineTo(Math.cos(a) * z * 0.6, z * 0.35 + Math.sin(a) * z * 0.6);
-    }
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = '#7a6f66';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, z * 0.6, z * 0.42, 0, 0, TAU);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------- theme
 
 export const crab = {
   id: 'crab',
   label: 'crab beach',
   swatch: '#ff7a45',
-  // no palette: the pixel style uses the scene's own colours, so the sea stays blue and the crabs orange
+  // no palette: the pixel style keeps the scene's own colours
   dust: { density: 0.012, colors: ['#b08a5e', '#8c6b48', '#cfae84'], alpha: [0.12, 0.35], twinkle: 0.4, chars: '.,.:' },
 
   init(view) {
     const { W, H } = view;
-    const crowd = clamp((W * H) / 1400000, 0.6, 1.4);
     return {
-      crabs: Array.from({ length: clamp(Math.round((W * H) / 110000), 6, 16) }, () => spawnCrab(view)),
-      decor: scatterDecor(view, crowd),
+      crabs: Array.from({ length: clamp(Math.round((W * H) / 34000), 14, 60) }, () => spawnCrab(view)),
       tracks: [],
       bubbles: [],
       rings: [],
-      time: 0,
     };
   },
 
   update(state, dt, view) {
-    state.time += dt;
-    for (const c of state.crabs) scuttle(c, dt, view, state);
-    state.crabs.sort((a, b) => a.y - b.y);   // nearer (lower) crabs drawn on top
+    spreadOut(state.crabs);
+    for (const c of state.crabs) wander(c, dt, view, state);
+    state.crabs.sort((a, b) => a.y - b.y);   // lower crabs are drawn on top
 
-    // waves wash away footprints near the water
-    const wet = shoreAt(state.time, view.H) + view.H * 0.03;
-    state.tracks = state.tracks.filter((p) => (p.age += dt) < p.life && p.y > wet);
+    state.tracks = state.tracks.filter((p) => (p.age += dt) < p.life);
     state.bubbles = state.bubbles.filter((b) => {
       b.age += dt;
       b.y -= dt * 22;
@@ -298,72 +270,33 @@ export const crab = {
     state.rings = state.rings.filter((r) => (r.age += dt) < 0.7);
   },
 
-  // crabs near the click scurry away, mostly sideways
+  // crabs near the click scurry a little way off, mostly sideways
   click(state, x, y) {
     for (const c of state.crabs) {
       const dx = c.x - x;
       const dy = c.y - y;
       const dist = Math.hypot(dx, dy) || 1;
       if (dist > FLEE_RADIUS) continue;
-      const push = 110 + 240 * (1 - dist / FLEE_RADIUS);
-      c.vx = (dx / dist) * push * 1.3 || push;
-      c.vy = (dy / dist) * push * 0.7;
+      const push = 90 + 170 * (1 - dist / FLEE_RADIUS);
+      c.fx += (dx / dist) * push * 1.2;
+      c.fy += (dy / dist) * push * 0.8;
       c.scare = 1;
-      c.mode = 'rest';
+      c.goal = c.want = 0;      // stop wandering for a moment, then carry on
+      c.timer = rand(1.2, 2.2);
       c.waving = false;
-      c.timer = rand(1.4, 2.4);
+      c.heading = dx > 0 ? 0 : Math.PI;
     }
     state.rings.push({ x, y, age: 0 });
   },
 
   draw(state, ctx, view) {
-    const { W, H } = view;
-    const t = state.time;
-    const shore = shoreAt(t, H);
-
-    // the sea, darker further out, with slow swells
-    const sea = ctx.createLinearGradient(0, 0, 0, shore);
-    sea.addColorStop(0, 'rgba(10, 45, 62, 0.18)');
-    sea.addColorStop(1, 'rgba(24, 104, 128, 0.38)');
-    ctx.fillStyle = sea;
-    ctx.fillRect(0, 0, W, shore + 4);
-    ctx.strokeStyle = 'rgba(110, 190, 210, 0.22)';
-    ctx.lineWidth = Math.max(2, view.cellHeight * 0.5);
-    for (let k = 0; k < 4; k++) {
-      const y = shore * (0.2 + k * 0.2);
-      ctx.beginPath();
-      for (let x = 0; x <= W; x += 24) {
-        ctx.lineTo(x, y + Math.sin(x * 0.01 + t * (0.6 + k * 0.15) + k * 2) * 5);
-      }
-      ctx.stroke();
-    }
-
-    // damp sand just behind the waterline
-    ctx.fillStyle = 'rgba(110, 88, 62, 0.22)';
-    ctx.fillRect(0, shore, W, H * 0.05);
-
-    // foam along the edge, with a fainter lace line trailing behind it
-    const edge = (x, lag) => shore + Math.sin(x * 0.012 + t * 1.3 - lag) * 6 + Math.sin(x * 0.031 - t * 0.8) * 3;
-    ctx.lineWidth = Math.max(3, view.cellHeight * 0.9);
-    ctx.strokeStyle = 'rgba(235, 248, 250, 0.75)';
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 16) ctx.lineTo(x, edge(x, 0));
-    ctx.stroke();
-    ctx.lineWidth = Math.max(2, view.cellHeight * 0.5);
-    ctx.strokeStyle = `rgba(220, 240, 245, ${0.25 + 0.15 * Math.sin(t * 0.9)})`;
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 16) ctx.lineTo(x, edge(x, 1.2) + H * 0.02);
-    ctx.stroke();
-
-    for (const d of state.decor) drawDecor(ctx, d);
-
     // a puff of sand where you clicked
     ctx.strokeStyle = SAND;
     ctx.lineWidth = Math.max(2, view.cellWidth * 0.6);
     for (const r of state.rings) {
       ctx.globalAlpha = (1 - r.age / 0.7) * 0.6;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 12 + r.age * 90, 0, TAU);
+      ctx.arc(r.x, r.y, 10 + r.age * 80, 0, TAU);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -374,7 +307,7 @@ export const crab = {
 
   // footprints and bubbles as loose symbols on top
   trail(state, put) {
-    for (const p of state.tracks) put(p.x, p.y, '.', SAND, (1 - p.age / p.life) * 0.6);
+    for (const p of state.tracks) put(p.x, p.y, '.', SAND, (1 - p.age / p.life) * 0.55);
     for (const b of state.bubbles) put(b.x, b.y, b.char, '#bfe6f2', Math.min(1, (1 - b.age / b.life) * 1.5) * 0.8);
   },
 };
