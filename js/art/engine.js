@@ -10,10 +10,11 @@ import { createRenderer, CellBuffers } from './renderer.js';
 import { butterfly } from './themes/butterfly.js';
 import { koi } from './themes/koi.js';
 import { bloodmoon } from './themes/bloodmoon.js';
+import { swan } from './themes/swan.js';
 import { pixel } from './styles/pixel.js';
 import { ascii } from './styles/ascii.js';
 
-export const THEMES = { butterfly, koi, bloodmoon };
+export const THEMES = { butterfly, koi, swan, bloodmoon };
 export const STYLES = { pixel, ascii };
 
 const STILL_FRAMES = 90;       // frames simulated before drawing a still image (animation off)

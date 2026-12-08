@@ -26,7 +26,7 @@ A calm new tab with an animated pixel or ASCII background, Google search with su
 Ascii Homescreen replaces the new tab page with a quiet, animated scene and one box that can search the web or answer questions.
 
 **Animated background**
-Choose a theme, butterflies, a koi pond or a blood moon over burning ruins, and draw it in glowing pixel boxes or classic ASCII characters. Every theme works in both styles, and the animation can be slowed down or turned off.
+Choose a theme, butterflies, a koi pond, swans on a moonlit lake or a blood moon over burning ruins, and draw it in glowing pixel boxes or classic ASCII characters. Every theme works in both styles, and the animation can be slowed down or turned off.
 
 **Search and AI in one box**
 Search Google with live suggestions, open sites by typing their address, or press Tab to switch to AI mode and ask anything. Answers stream in a conversation that opens above the box.
