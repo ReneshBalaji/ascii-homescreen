@@ -19,14 +19,14 @@ Ascii Homescreen
 
 ## Short description
 
-A calm new tab with an animated pixel or ASCII background, Google search with suggestions, AI chat with your own key, quick links and a speed test.
+A calm new tab with an animated pixel, ASCII or blurred background, Google search with suggestions, AI chat with your own key, quick links and a speed test.
 
 ## Description
 
 Ascii Homescreen replaces the new tab page with a quiet, animated scene and one box that can search the web or answer questions.
 
 **Animated background**
-Choose a theme, butterflies, a koi pond, swans on a lily pond or crabs on a beach (click to scatter them), and draw it in glowing pixel boxes or classic ASCII characters. Every theme works in both styles, and the animation can be slowed down or turned off.
+Choose a theme, butterflies, a koi pond, swans on a lily pond or crabs on a beach (click to scatter them), and draw it in glowing pixel boxes, classic ASCII characters or a soft high-resolution blur. Every theme works in every style, and the animation can be slowed down or turned off.
 
 **Search and AI in one box**
 Search Google with live suggestions, open sites by typing their address, or press Tab to switch to AI mode and ask anything. Answers stream in a conversation that opens above the box.

@@ -1,12 +1,12 @@
 # Ascii Homescreen
 
-A calm new tab page for Microsoft Edge (and other Chromium browsers) with an animated background drawn in pixel boxes or ASCII characters, a search box that can also chat with an AI, your favourite links and a built-in speed test.
+A calm new tab page for Microsoft Edge (and other Chromium browsers) with an animated background drawn in pixel boxes, ASCII characters or a soft blur, a search box that can also chat with an AI, your favourite links and a built-in speed test.
 
 ![Koi theme in ASCII style](docs/preview.webp)
 
 ## Features
 
-- **Animated background.** Pick a theme (butterfly, koi pond, swan lake, crab beach) and a style (pixel boxes or ASCII characters); any theme works with either style, and a slider sets how fine the grid is. It's drawn on the GPU, so it stays smooth at full screen. Butterflies, koi and swans move away from your cursor, and crabs scurry off when you click near them.
+- **Animated background.** Pick a theme (butterfly, koi pond, swan lake, crab beach) and a style (pixel boxes, ASCII characters, or blur: the scene drawn smoothly at high resolution behind a soft blur); any theme works with any style, and the Detail slider sets how fine the grid is, or how strong the blur. It's drawn on the GPU, so it stays smooth at full screen. Butterflies, koi and swans move away from your cursor, and crabs scurry off when you click near them.
 - **One box for search and AI.** Google search with live suggestions, or switch to AI mode with <kbd>Tab</kbd> and ask questions. The conversation opens upward like a chat app and stays until you close the tab.
 - **Bring your own AI key.** Paste a key from Gemini, OpenAI, Claude, Groq, OpenRouter, Grok, Perplexity, DeepSeek or Mistral. The provider is detected from the key and the interface uses its name. Gemini and Groq offer free keys.
 - **Quick links.** On first run they're your five most visited sites, the same ones the browser's own new tab shows; **use my most visited** in settings refreshes them later. Add your own until the top bar is full, with optional keywords (`yt` + <kbd>Enter</kbd>) and search shortcuts (`yt lofi`).

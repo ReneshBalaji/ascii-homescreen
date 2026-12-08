@@ -151,46 +151,37 @@ function crabShape(ctx, c, cell, look) {
   }
   ctx.stroke();
 
-  // arms and claws: raised high after a fright, waved now and then while resting
+  // Arms and claws: raised high after a fright, waved now and then while resting.
+  // Shapes of one colour share a path, so a crab is only a few draw calls.
+  const claws = [];
+  ctx.lineWidth = thick * 1.2;
+  ctx.beginPath();
   for (const side of [-1, 1]) {
     const wave = c.waving ? Math.max(0, Math.sin(c.clock * 4 + (side > 0 ? 0 : 1.6))) * 0.12 * clamp(1 - c.speed / 10, 0, 1) : 0;
     const lift = c.scare * 0.2 + wave;
-    const wristX = side * z * 0.46;
-    const wristY = -z * (0.44 + lift);
-    ctx.strokeStyle = c.dark;
-    ctx.lineWidth = thick * 1.2;
-    ctx.beginPath();
+    const x = side * z * 0.46;
+    const y = -z * (0.44 + lift);
     ctx.moveTo(side * z * 0.28, -z * 0.14);
     ctx.lineTo(side * z * 0.52, -z * (0.28 + lift * 0.5));
-    ctx.lineTo(wristX, wristY);
-    ctx.stroke();
-
+    ctx.lineTo(x, y);
     const open = 0.15 + 0.35 * Math.max(c.scare, wave * 6) * Math.abs(Math.sin(c.clock * 8 + side));
-    ctx.save();
-    ctx.translate(wristX, wristY);
-    ctx.rotate(-side * 0.25);
-    ctx.fillStyle = c.light;
-    ctx.beginPath();                                           // palm
-    ctx.ellipse(0, -z * 0.06, z * 0.12, z * 0.12, 0, 0, TAU);
-    ctx.fill();
-    ctx.save();                                                // outer finger
-    ctx.rotate(side * open);
-    ctx.beginPath();
-    ctx.ellipse(side * z * 0.04, -z * 0.2, z * 0.065, z * 0.13, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-    ctx.save();                                                // inner finger
-    ctx.rotate(-side * open * 0.8);
-    ctx.fillStyle = c.dark;
-    ctx.beginPath();
-    ctx.ellipse(-side * z * 0.05, -z * 0.17, z * 0.05, z * 0.11, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-    ctx.restore();
+    claws.push({ side, x, y, tilt: -side * 0.25, open });
   }
+  ctx.stroke();
+
+  ctx.fillStyle = c.light;                                     // palms and outer fingers
+  ctx.beginPath();
+  for (const w of claws) {
+    addEllipse(ctx, w, w.tilt, 0, -z * 0.06, z * 0.12, z * 0.12);
+    addEllipse(ctx, w, w.tilt + w.side * w.open, w.side * z * 0.04, -z * 0.2, z * 0.065, z * 0.13);
+  }
+  ctx.fill();
+  ctx.fillStyle = c.dark;                                      // inner fingers
+  ctx.beginPath();
+  for (const w of claws) addEllipse(ctx, w, w.tilt - w.side * w.open * 0.8, -w.side * z * 0.05, -z * 0.17, z * 0.05, z * 0.11);
+  ctx.fill();
 
   // eye stalks
-  ctx.strokeStyle = c.dark;
   ctx.lineWidth = thick * 0.85;
   ctx.beginPath();
   for (const side of [-1, 1]) {
@@ -208,14 +199,18 @@ function crabShape(ctx, c, cell, look) {
   ctx.ellipse(0, 0, z * 0.42, z * 0.29, 0, 0, TAU);
   ctx.fill();
   ctx.fillStyle = 'rgba(255, 225, 190, 0.35)';
-  for (const [sx, sy, sr] of [[-0.16, -0.1, 0.05], [0.12, -0.13, 0.04], [0.2, 0.02, 0.035], [-0.04, -0.02, 0.03]]) {
-    ctx.beginPath();
+  ctx.beginPath();
+  for (const [sx, sy, sr] of SPOTS) {
+    ctx.moveTo((sx + sr) * z, sy * z);
     ctx.arc(sx * z, sy * z, sr * z, 0, TAU);
-    ctx.fill();
   }
+  ctx.fill();
 
   // eyes that follow the cursor (or look where the crab is going)
   const eye = Math.max(z * 0.065, cell * 0.5);
+  const pupils = [];
+  ctx.fillStyle = '#fff4e6';
+  ctx.beginPath();
   for (const side of [-1, 1]) {
     const ex = side * z * 0.14;
     const ey = -z * 0.42;
@@ -224,16 +219,33 @@ function crabShape(ctx, c, cell, look) {
     const len = Math.hypot(lx, ly);
     lx = len > 1 ? lx / len : 0;
     ly = len > 1 ? ly / len : 0;
-    ctx.fillStyle = '#fff4e6';
-    ctx.beginPath();
+    ctx.moveTo(ex + eye, ey);
     ctx.arc(ex, ey, eye, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#17110c';
-    ctx.beginPath();
-    ctx.arc(ex + lx * eye * 0.4, ey + ly * eye * 0.4, eye * 0.55, 0, TAU);
-    ctx.fill();
+    pupils.push(ex + lx * eye * 0.4, ey + ly * eye * 0.4);
   }
+  ctx.fill();
+  ctx.fillStyle = '#17110c';
+  ctx.beginPath();
+  for (let i = 0; i < pupils.length; i += 2) {
+    ctx.moveTo(pupils[i] + eye * 0.55, pupils[i + 1]);
+    ctx.arc(pupils[i], pupils[i + 1], eye * 0.55, 0, TAU);
+  }
+  ctx.fill();
   ctx.restore();
+}
+
+const SPOTS = [[-0.16, -0.1, 0.05], [0.12, -0.13, 0.04], [0.2, 0.02, 0.035], [-0.04, -0.02, 0.03]];
+
+// Adds an ellipse to the current path: centred at (lx, ly) in a frame that is turned by
+// `angle` around the wrist `w`. Same as translate + rotate + ellipse, without changing the
+// canvas state, so several can go into one path.
+function addEllipse(ctx, w, angle, lx, ly, rx, ry) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const cx = w.x + lx * cos - ly * sin;
+  const cy = w.y + lx * sin + ly * cos;
+  ctx.moveTo(cx + rx * cos, cy + rx * sin);
+  ctx.ellipse(cx, cy, rx, ry, angle, 0, TAU);
 }
 
 // ---------------------------------------------------------------- theme

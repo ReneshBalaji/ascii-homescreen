@@ -172,7 +172,8 @@ kbd {
 
 #glow,
 #soft,
-#art {
+#art,
+.art-flat {
   position: fixed;
   top: 0;
   left: 0;
@@ -180,17 +181,15 @@ kbd {
   pointer-events: none;
 }
 
-/* the scene, stretched and heavily blurred: the soft glow behind the art */
+/* small copies of the scene, already blurred by the engine (see each style's glow and soft
+   settings) and stretched to full screen: the glow behind the art */
 #glow {
   opacity: 0.9;
-  filter: blur(48px) saturate(1.6) brightness(1.35);
   transform: translateZ(0);
 }
 
-/* the same scene, lightly blurred, so ASCII shapes read smoothly */
 #soft {
   opacity: 0.42;
-  filter: blur(3px) saturate(1.25);
   transform: translateZ(0);
 }
 
@@ -209,12 +208,9 @@ body[data-style="pixel"] .gridlines {
   display: block;
 }
 
-body[data-style="pixel"] #soft {
+body[data-style="pixel"] #soft,
+body[data-style="blur"] #soft {
   display: none;
-}
-
-body[data-style="pixel"] #glow {
-  filter: blur(50px) saturate(1.1) brightness(1.25);
 }
 
 .vignette {

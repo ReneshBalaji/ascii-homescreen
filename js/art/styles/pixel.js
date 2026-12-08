@@ -33,6 +33,8 @@ export const pixel = {
   label: 'pixel',
   sceneDim: 0.45,
   sceneDust: false, // dust is drawn as loose symbols between the boxes
+  glow: { blur: 50, saturate: 1.1, brightness: 1.25 },
+  soft: null,
 
   // detail 0–100: boxes from 16px down to 4px
   grid(detail) {

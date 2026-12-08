@@ -15,6 +15,8 @@ export const ascii = {
   label: 'ascii',
   sceneDim: 0.35,
   sceneDust: true, // dust is part of the scene, so it turns into characters too
+  glow: { blur: 48, saturate: 1.6, brightness: 1.35 },
+  soft: { blur: 3, saturate: 1.25 },   // a lightly blurred copy, so ASCII shapes read smoothly
 
   // detail 0–100: font size from 11.5px down to 3.2px
   grid(detail, measureCtx) {
