@@ -239,7 +239,16 @@ class CanvasRenderer {
 // Returns a renderer for the canvas. Its `canvas` may be a replacement: a canvas that already
 // tried WebGL can't switch to 2D, so the fallback swaps in a fresh one.
 export function createRenderer(canvas) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true });
+  const gl = canvas.getContext('webgl2', {
+    alpha: true,
+    premultipliedAlpha: true,
+    // one flat full-screen quad: no smoothing, depth or stencil buffers needed, which saves
+    // several full-screen buffers of GPU memory; the integrated GPU is plenty
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: 'low-power',
+  });
   if (gl) {
     try {
       return new GLRenderer(canvas, gl);

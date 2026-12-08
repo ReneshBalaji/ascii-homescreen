@@ -240,8 +240,6 @@ function crabShape(ctx, c, cell, look) {
 
 export const crab = {
   id: 'crab',
-  label: 'crab beach',
-  swatch: '#ff7a45',
   // no palette: the pixel style keeps the scene's own colours
   dust: { density: 0.012, colors: ['#b08a5e', '#8c6b48', '#cfae84'], alpha: [0.12, 0.35], twinkle: 0.4, chars: '.,.:' },
 

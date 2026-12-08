@@ -302,8 +302,6 @@ function wrap(item, view, margin) {
 
 export const koi = {
   id: 'koi',
-  label: 'koi',
-  swatch: '#ff7a45',
   dust: { density: 0.02, colors: ['#2b6f80', '#3a8a8f', '#245a6e'], alpha: [0.06, 0.24], twinkle: 0.7, chars: '.:' },
 
   init(view) {

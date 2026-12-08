@@ -48,12 +48,6 @@ body[data-theme="crab"] {
   --accent-soft: rgba(255, 138, 85, 0.16);
 }
 
-body[data-theme="bloodmoon"] {
-  --bg: #080305;
-  --accent: #e5502c;
-  --accent-soft: rgba(229, 80, 44, 0.16);
-}
-
 body[data-theme="koi"] {
   --bg: #040c10;
   --accent: #ff8a4c;
@@ -1350,6 +1344,18 @@ body.chatting .search {
 
 .drawer input[type="range"]:active::-webkit-slider-thumb {
   transform: scale(1.2);
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.slider-head output {
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
 }
 
 .slider-ends {

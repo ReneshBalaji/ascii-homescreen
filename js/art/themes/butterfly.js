@@ -201,8 +201,6 @@ function drawButterfly(ctx, b) {
 
 export const butterfly = {
   id: 'butterfly',
-  label: 'butterfly',
-  swatch: '#4fa3ff',
   // Pixel style shades, dark to light. Without this the pixel style uses the scene's colours.
   palette: ['#0a1a4d', '#0f2f86', '#1546bb', '#1d62e0', '#2c84ff', '#53a6ff', '#8ccbff', '#d4eeff'],
   dust: { density: 0.006, colors: ['#3d5a9e', '#5873b8', '#2f4a8a'], alpha: [0.18, 0.5], twinkle: 1, chars: '+.:+' },

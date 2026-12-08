@@ -38,6 +38,13 @@ test('the old three detail levels become slider positions', async () => {
   }
 });
 
+test('the removed blood moon theme falls back to the default', async () => {
+  memory.set('settings', JSON.stringify({ theme: 'bloodmoon' }));
+  assert.equal((await loadSettings()).theme, DEFAULTS.theme);
+  memory.set('settings', JSON.stringify({ theme: 'koi' }));
+  assert.equal((await loadSettings()).theme, 'koi');
+});
+
 test('well-known sites get a keyword and a search URL', () => {
   assert.deepEqual(makeLink('YouTube', 'https://www.youtube.com/'), {
     name: 'YouTube',

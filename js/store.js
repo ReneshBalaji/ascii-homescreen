@@ -50,6 +50,8 @@ export async function loadSettings() {
   // detail used to be a choice of three levels
   if (typeof settings.detail !== 'number') settings.detail = { normal: 30, high: 65, ultra: 90 }[settings.detail] ?? DEFAULTS.detail;
   if (!['google', 'ai'].includes(settings.mode)) settings.mode = DEFAULTS.mode;
+  // the blood moon theme was removed
+  if (settings.theme === 'bloodmoon') settings.theme = DEFAULTS.theme;
   return settings;
 }
 

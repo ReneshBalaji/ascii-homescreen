@@ -7,21 +7,18 @@
 
 import { TAU, rand, pick } from './util.js';
 import { createRenderer, CellBuffers } from './renderer.js';
-import { butterfly } from './themes/butterfly.js';
-import { koi } from './themes/koi.js';
-import { bloodmoon } from './themes/bloodmoon.js';
-import { swan } from './themes/swan.js';
-import { crab } from './themes/crab.js';
+import { THEMES, DEFAULT_THEME } from './themes/index.js';
 import { pixel } from './styles/pixel.js';
 import { ascii } from './styles/ascii.js';
 
-export const THEMES = { butterfly, koi, swan, crab, bloodmoon };
+export { THEMES };
 export const STYLES = { pixel, ascii };
 
 const STILL_FRAMES = 90;       // frames simulated before drawing a still image (animation off)
 const REDUCED_FPS = 15;
 const SLOW_FRAME_MS = 12;      // above this average cost per frame, drop to 30 fps
 const FAST_FRAME_MS = 6;       // below it, go back to every display frame
+const MAX_DPR = 2;             // sharper screens gain nothing visible but cost far more memory
 const CONTROLS = 'a, button, input, textarea, select, label, form, .drawer, .chat, .speed';
 
 export class ArtEngine {
@@ -34,7 +31,8 @@ export class ArtEngine {
     this.sceneCtx = this.scene.getContext('2d', { willReadFrequently: true });
     this.layers = [glow, soft].filter(Boolean).map((canvas) => ({ canvas, ctx: canvas.getContext('2d') }));
 
-    this.theme = butterfly;
+    this.theme = null;           // loaded by configure()
+    this.themeId = null;
     this.style = pixel;
     this.detail = 65;
     this.motion = 'on';
@@ -62,8 +60,24 @@ export class ArtEngine {
   }
 
   // { theme, style, detail, motion }; anything missing keeps its current value.
-  configure(options) {
-    const theme = THEMES[options.theme] || this.theme;
+  // A new theme is loaded first; if another change comes in meanwhile, the newest one wins.
+  async configure(options) {
+    const request = (this.request = (this.request || 0) + 1);
+    const entry = THEMES[options.theme] || (!this.theme && THEMES[DEFAULT_THEME]);
+    let theme = this.theme;
+    if (entry && entry.id !== this.themeId) {
+      // drop the current theme's scene straight away, then load the new theme
+      this.stop();
+      this.state = this.dust = null;
+      try {
+        theme = await entry.load();
+      } catch (error) {
+        console.warn(`Couldn't load the ${entry.id} theme`, error);
+        return;
+      }
+      if (request !== this.request) return;
+      this.themeId = entry.id;
+    }
     const style = STYLES[options.style] || this.style;
     const detail = options.detail ?? this.detail;
     const needsResize = style !== this.style || detail !== this.detail || !this.cols;
@@ -84,7 +98,7 @@ export class ArtEngine {
   }
 
   resize({ keepScene = false } = {}) {
-    const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, 3));
+    const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR));
     keepScene &&= this.W === innerWidth && this.H === innerHeight;
     this.W = innerWidth;
     this.H = innerHeight;
@@ -122,6 +136,7 @@ export class ArtEngine {
   }
 
   reset() {
+    if (!this.theme) return;
     this.state = this.theme.init(this);
     this.time = 0;
     this.dust = this.createDust();
@@ -156,15 +171,14 @@ export class ArtEngine {
   // Draws on every display frame. If frames take too long on this machine it settles at
   // 30 fps instead, which looks steadier than a frame rate that keeps dipping.
   start() {
-    if (this.running || this.effectiveMotion === 'off' || document.hidden) return;
+    if (this.running || !this.state || this.effectiveMotion === 'off' || document.hidden) return;
     this.running = true;
     this.lastFrame = performance.now();
     this.frameCost = 0;
     this.slow = false;
 
     const frame = (now) => {
-      if (!this.running) return;
-      requestAnimationFrame(frame);
+      this.frameRequest = requestAnimationFrame(frame);
 
       const fps = this.effectiveMotion === 'reduced' ? REDUCED_FPS : this.slow ? 30 : 0;
       const elapsed = now - this.lastFrame;
@@ -178,11 +192,13 @@ export class ArtEngine {
       if (this.frameCost > SLOW_FRAME_MS) this.slow = true;
       else if (this.frameCost < FAST_FRAME_MS) this.slow = false;
     };
-    requestAnimationFrame(frame);
+    this.frameRequest = requestAnimationFrame(frame);
   }
 
+  // Cancels the pending frame too, so a quick stop and start never leaves two loops running.
   stop() {
     this.running = false;
+    cancelAnimationFrame(this.frameRequest);
   }
 
   step(dt) {

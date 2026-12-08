@@ -10,10 +10,13 @@ const SAVE_DELAY = 500;
 
 const onOff = (value) => (value ? 'on' : 'off');
 
-// colours a range input's track up to the thumb
+// colours a range input's track up to the thumb and shows its value as a percentage
 function paintSlider(el) {
   if (el.type !== 'range') return;
-  el.style.setProperty('--fill', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
+  const share = Math.round(((el.value - el.min) / (el.max - el.min)) * 100);
+  el.style.setProperty('--fill', `${share}%`);
+  const readout = document.querySelector(`output[for="${el.id}"]`);
+  if (readout) readout.textContent = `${share}%`;
 }
 
 export class SettingsPanel {

@@ -1,10 +1,7 @@
 // A moonlit lake: white swans glide across still water, each leaving a wake and a faint
-// reflection, while now and then another swan flies slowly across the night sky.
+// reflection under the moon.
 
-import { TAU, rand, pick, clamp } from '../util.js';
-
-const FEATHER_COLORS = ['#ffffff', '#e6eeff', '#c9d8f2'];
-const MAX_FEATHERS = 40;
+import { TAU, rand, clamp } from '../util.js';
 
 const wave = (t, seed) => Math.sin(t * 0.8 + seed) * 0.6 + Math.sin(t * 1.9 + seed * 1.7) * 0.4;
 
@@ -135,72 +132,10 @@ function swanShape(ctx, s, cell) {
   ctx.restore();
 }
 
-// ---------------------------------------------------------------- a swan in flight
-
-function spawnFlyer(view) {
-  const dir = Math.random() < 0.5 ? 1 : -1;
-  const size = rand(110, 150) * (view.W < 900 ? 0.75 : 1);
-  return {
-    x: dir > 0 ? -size * 1.5 : view.W + size * 1.5,
-    y: view.H * rand(0.08, 0.22),
-    dir, size,
-    speed: rand(70, 95),
-    phase: rand(TAU),
-    seed: rand(100),
-  };
-}
-
-function drawFlyer(ctx, f) {
-  const z = f.size;
-  const beat = Math.sin(f.phase);
-  ctx.save();
-  ctx.translate(f.x, f.y + beat * z * 0.04);
-  ctx.scale(f.dir, 1);
-  ctx.fillStyle = '#eef3ff';
-
-  // body and outstretched neck
-  ctx.beginPath();
-  ctx.ellipse(0, 0, z * 0.3, z * 0.07, 0, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = '#eef3ff';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = z * 0.05;
-  ctx.beginPath();
-  ctx.moveTo(z * 0.2, -z * 0.01);
-  ctx.quadraticCurveTo(z * 0.45, -z * 0.04, z * 0.66, -z * 0.02);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(z * 0.69, -z * 0.02, z * 0.05, z * 0.032, 0, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#ff8a3a';
-  ctx.beginPath();
-  ctx.moveTo(z * 0.73, -z * 0.03);
-  ctx.lineTo(z * 0.82, -z * 0.01);
-  ctx.lineTo(z * 0.73, z * 0.0);
-  ctx.fill();
-
-  // two long wings sweeping up and down
-  ctx.fillStyle = '#e1e9f8';
-  for (const [span, shade] of [[0.78, 0.75], [1, 1]]) {
-    const tipY = -beat * z * 0.55 * span;
-    ctx.globalAlpha *= shade;
-    ctx.beginPath();
-    ctx.moveTo(z * 0.12, -z * 0.02);
-    ctx.quadraticCurveTo(z * 0.05, tipY * 0.6, -z * 0.18, tipY);
-    ctx.quadraticCurveTo(-z * 0.12, tipY * 0.4, -z * 0.12, z * 0.0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha /= shade;
-  }
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------- theme
 
 export const swan = {
   id: 'swan',
-  label: 'swan lake',
-  swatch: '#e6eeff',
   // Pixel style shades, dark to light.
   palette: ['#0d1834', '#17284f', '#243a6c', '#3a5590', '#6a86b8', '#a5badb', '#d8e3f3', '#ffffff'],
   dust: { density: 0.006, colors: ['#6f86b8', '#8ea3cf', '#4d6497'], alpha: [0.15, 0.45], twinkle: 1.1, chars: '+.:.' },
@@ -213,9 +148,6 @@ export const swan = {
       moon: { x: W * 0.2, y: H * 0.14, r: Math.min(W, H) * 0.055 },
       swans,
       ripples: [],
-      flyer: null,
-      nextFlyer: rand(4, 10),
-      feathers: [],
       time: 0,
     };
   },
@@ -234,28 +166,6 @@ export const swan = {
       r.age += dt;
       r.r += dt * 18 * r.depth;
       return r.age < r.life;
-    });
-
-    if (state.flyer) {
-      const f = state.flyer;
-      f.x += f.dir * f.speed * dt;
-      f.phase += dt * 3.2;
-      // a loose feather now and then
-      if (Math.random() < dt * 0.8 && state.feathers.length < MAX_FEATHERS) {
-        state.feathers.push({ x: f.x, y: f.y, vx: f.dir * 10, vy: rand(10, 20), age: 0, life: rand(5, 8), seed: rand(100), char: pick('.,:+'), color: pick(FEATHER_COLORS) });
-      }
-      if (f.x < -f.size * 2 || f.x > view.W + f.size * 2) state.flyer = null;
-    } else if ((state.nextFlyer -= dt) <= 0) {
-      state.flyer = spawnFlyer(view);
-      state.nextFlyer = rand(14, 28);
-    }
-
-    state.feathers = state.feathers.filter((p) => {
-      p.age += dt;
-      p.x += (p.vx + wave(p.age, p.seed) * 18) * dt;
-      p.y += p.vy * dt;
-      p.vx *= 1 - dt * 0.5;
-      return p.age < p.life;
     });
   },
 
@@ -324,19 +234,5 @@ export const swan = {
       swanShape(ctx, s, view.cellWidth);
     }
     ctx.globalAlpha = 1;
-
-    if (state.flyer) {
-      ctx.globalAlpha = 0.9;
-      drawFlyer(ctx, state.flyer);
-      ctx.globalAlpha = 1;
-    }
-  },
-
-  // drifting feathers as loose symbols on top
-  trail(state, put) {
-    for (const p of state.feathers) {
-      const fade = 1 - p.age / p.life;
-      put(p.x, p.y, p.char, p.color, Math.min(1, fade * 1.4) * 0.85);
-    }
   },
 };
